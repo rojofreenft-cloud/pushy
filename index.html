@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<!--
+  Pushy
+  © 2026 ROJO. All rights reserved.
+  Unauthorized copying, modification or distribution of this game, its code, art or audio is prohibited.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="copyright" content="© 2026 ROJO. All rights reserved.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1b1430">
+<title>Pushy</title>
+<meta name="description" content="Pushy: push colored tiles into a round board, make lines and shapes before time runs out, and survive a sarcastic host.">
+<meta property="og:type" content="website"><meta property="og:title" content="Pushy"><meta property="og:description" content="Push, match and put up with the sarcasm. A fast puzzle game.">
+<meta property="og:image" content="https://rojofreenft-cloud.github.io/pushy/og.png"><meta property="og:url" content="https://rojofreenft-cloud.github.io/pushy/">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Pushy"><meta name="twitter:description" content="Push, match and put up with the sarcasm."><meta name="twitter:image" content="https://rojofreenft-cloud.github.io/pushy/og.png">
+<link rel="icon" href="logo.png">
+<script src="https://sdk.minepi.com/pi-sdk.js"></script>
+
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#1b1430;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-action:none}
+#rot{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:#1b1430;color:#fff;font:700 20px system-ui;text-align:center;z-index:5;gap:10px}
+#rot small{font-weight:400;opacity:.7;font-size:14px}
+#rot button{margin-top:8px;border:0;border-radius:99px;padding:10px 18px;font:700 15px system-ui;background:#fff;color:#1b1430;cursor:pointer}
+@media (orientation:portrait){#rot.show{display:flex}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="rot">📱↻<div>Pon el móvil en horizontal</div><small>Pushy está pensado para jugar con los dos pulgares.</small><button id="anyway">Probar igualmente</button></div>
+<script id="logic">
+"use strict";
+var M=(function(){
+function rng(seed){let a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const SIDES=['L','R','T','B','TL','TR','BL','BR'],OPP={L:'R',R:'L',T:'B',B:'T',TL:'BR',BR:'TL',TR:'BL',BL:'TR'};
+// ---------------- Formas ----------------
+// Celdas base de cada forma; se generan todas sus rotaciones y reflejos.
+const SHAPE_BASE={
+  L:[[0,0],[1,0],[2,0],[2,1]],
+  T:[[0,0],[0,1],[0,2],[1,1]],
+  cross:[[0,1],[1,0],[1,1],[1,2],[2,1]],
+  rect:[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2]],
+};
+function variants(cells){const out=new Map();let cur=cells;
+  for(let f=0;f<2;f++){for(let r=0;r<4;r++){cur=cur.map(([a,b])=>[b,-a]);const mr=Math.min(...cur.map(c=>c[0])),mc=Math.min(...cur.map(c=>c[1]));const norm=cur.map(([a,b])=>[a-mr,b-mc]).sort((x,y)=>x[0]-y[0]||x[1]-y[1]);out.set(JSON.stringify(norm),norm)}cur=cur.map(([a,b])=>[a,-b])}
+  return [...out.values()]}
+const SHAPES={};for(const k in SHAPE_BASE)SHAPES[k]=variants(SHAPE_BASE[k]);
+// ---------------- Niveles ----------------
+// Objetivos (k): any = líneas; col = líneas de un color (t); diag = líneas diagonales; multi = 2+ líneas de un empujón;
+// len = líneas de al menos L fichas; square = cuadrado 2x2; shape = forma s (L, T, cross, rect); corners = 4 esquinas iguales;
+// full = llenar el tablero sin borrar nada; eject = echar fuera fichas (de color t).
+// only = carriles permitidos; pair/joker/bomb = probabilidad de pieza enganchada, comodín y bomba en los carriles.
+const LEVELS=[
+ {n:3,types:4,time:30,goals:[{k:'any',n:4}]}, // antes 1
+ {n:3,types:4,time:30,goals:[{k:'square',n:1},{k:'any',n:2}]}, // antes 2
+ {n:3,types:4,time:30,goals:[{k:'streak',n:2},{k:'diag',n:1}]}, // antes 3
+ {n:4,types:4,time:40,pair:.15,goals:[{k:'shape',s:'L',n:1},{k:'square',n:1}]}, // antes 5
+ {n:4,types:4,time:40,pair:.25,goals:[{k:'full',n:1}]}, // antes 6
+ {n:4,types:4,time:40,pair:.15,goals:[{k:'len',L:4,n:1},{k:'any',n:3}]}, // antes 4
+ {n:4,types:4,time:40,pair:.15,goals:[{k:'rainbow',n:4},{k:'shape',s:'T',n:1}]}, // antes 7
+ {n:5,types:5,time:50,pair:.15,joker:.05,goals:[{k:'len',L:4,n:2},{k:'diag',n:1}]}, // antes 8
+ {n:5,types:5,time:50,pair:.15,joker:.06,goals:[{k:'burst',n:7},{k:'len',L:4,n:1}]}, // antes 11
+ {n:5,types:5,time:50,pair:.15,joker:.06,goals:[{k:'streak',n:2},{k:'shape',s:'T',n:1},{k:'shape',s:'L',n:1}]}, // antes 9
+ {n:5,types:5,time:50,pair:.18,joker:.05,goals:[{k:'shape',s:'T',n:1},{k:'len',L:4,n:2},{k:'square',n:1}]}, // antes 12
+ {n:5,types:5,time:50,pair:.15,joker:.05,only:['T','B','TL','TR','BL','BR'],goals:[{k:'square',n:2},{k:'len',L:4,n:1}]}, // antes 10
+ {n:6,types:5,time:60,pair:.18,joker:.05,bomb:.04,goals:[{k:'shape',s:'L',n:2},{k:'shape',s:'T',n:1},{k:'len',L:4,n:1}]}, // antes 15
+ {n:6,types:5,time:60,pair:.2,joker:.05,bomb:.05,goals:[{k:'burst',n:9},{k:'shape',s:'T',n:1},{k:'square',n:1}]}, // antes 17
+ {n:6,types:5,time:60,pair:.18,joker:.05,bomb:.04,goals:[{k:'len',L:4,n:2},{k:'square',n:1}]}, // antes 13
+ {n:6,types:5,time:60,pair:.18,joker:.12,bomb:.04,goals:[{k:'len',L:4,n:2},{k:'streak',n:2},{k:'diag',n:1}]}, // antes 16
+ {n:6,types:5,time:60,pair:.2,joker:.14,bomb:.05,goals:[{k:'len',L:4,n:2},{k:'rainbow',n:4},{k:'streak',n:2}]}, // antes 18
+ {n:6,types:5,time:60,pair:.3,joker:.04,goals:[{k:'full',n:1}]}, // antes 14
+];
+let TID=1;
+function laneCount(G,s){return s.length===2?1:G.n}
+function newGame(L,seed){
+  const lv=LEVELS[L];
+  const G={L:L,lv:lv,n:lv.n,types:lv.types,rnd:rng(seed||1),board:[],lanes:{},lines:0,pushes:0,byType:[0,0,0,0,0,0],diag:0,multi:0,lens:[],squares:0,shapes:{L:0,T:0,cross:0,rect:0},corners:0,fulls:0,ejected:[0,0,0,0,0,0],ejectedAll:0,seen:new Set(),wasFull:false,bombs:0,jokers:0,streak:0,bestStreak:0,bestBurst:0};
+  for(let r=0;r<G.n;r++)G.board.push(new Array(G.n).fill(null));
+  for(const s of SIDES){G.lanes[s]=[];for(let i=0;i<laneCount(G,s);i++){G.lanes[s].push([]);fillLane(G,G.lanes[s][i])}}
+  return G;
+}
+function mk(G){const t={id:TID++,t:Math.floor(G.rnd()*G.types)};const x=G.rnd();
+  if(G.lv.joker&&x<G.lv.joker)t.j=true;else if(G.lv.bomb&&x<(G.lv.joker||0)+G.lv.bomb)t.b=true;return t}
+function fillLane(G,lane){while(lane.length<6){if(G.lv.pair&&G.rnd()<G.lv.pair){const a=mk(G),b=mk(G);a.j=b.j=false;a.glue=true;lane.push(a,b)}else lane.push(mk(G))}}
+function lineCells(G,side,i){const n=G.n,a=[];for(let k=0;k<n;k++){
+  if(side==='L')a.push([i,k]);else if(side==='R')a.push([i,n-1-k]);else if(side==='T')a.push([k,i]);else if(side==='B')a.push([n-1-k,i]);
+  else if(side==='TL')a.push([k,k]);else if(side==='BR')a.push([n-1-k,n-1-k]);else if(side==='TR')a.push([k,n-1-k]);else a.push([n-1-k,k])}return a}
+function insert(G,side,i,tile){
+  const cells=lineCells(G,side,i),n=G.n;
+  const get=k=>G.board[cells[k][0]][cells[k][1]],set=(k,v)=>{G.board[cells[k][0]][cells[k][1]]=v};
+  let out=null;
+  if(get(0)===null){let p=0;while(p<n-1&&get(p+1)===null)p++;set(p,tile)}
+  else{
+    let e=-1;for(let k=0;k<n;k++)if(get(k)===null){e=k;break}
+    if(e===-1){out=get(n-1);for(let k=n-1;k>0;k--)set(k,get(k-1));set(0,tile);out.glue=false;const ol=G.lanes[OPP[side]][i];ol.unshift(out);if(ol.length>9)ol.length=9}
+    else{for(let k=e;k>0;k--)set(k,get(k-1));set(0,tile)}
+  }
+  return out;
+}
+// Empuja la ficha del frente del carril. Si va enganchada a la siguiente, entran las dos de un solo empujón.
+function push(G,side,i){
+  const lane=G.lanes[side][i];
+  const first=lane.shift();const tiles=[first];
+  if(first.glue&&lane.length)tiles.push(lane.shift());
+  fillLane(G,lane);
+  const outs=[];
+  for(const t of tiles){t.glue=false;const o=insert(G,side,i,t);if(o)outs.push(o)}
+  G.pushes++;
+  for(const o of outs){G.ejected[o.t]++;G.ejectedAll++}
+  const cleared=clearLines(G);
+  if(cleared.tiles.length){G.streak++;G.bestStreak=Math.max(G.bestStreak,G.streak);G.bestBurst=Math.max(G.bestBurst,cleared.tiles.length)}else G.streak=0;
+  events(G,cleared);
+  return {tile:first,tiles:tiles,out:outs[0]||null,outs:outs,cleared:cleared};
+}
+const DIRV=[[0,1,'h'],[1,0,'v'],[1,1,'d'],[1,-1,'d']];
+const fits=(t,T)=>t&&(t.j||t.t===T);
+function findRuns(G){
+  const n=G.n,B=G.board,runs=[],seen=new Set();
+  for(const [dr,dc,kind] of DIRV)for(let T=0;T<G.types;T++)for(let r=0;r<n;r++)for(let c=0;c<n;c++){
+    if(!fits(B[r][c],T))continue;const pr=r-dr,pc=c-dc;
+    if(pr>=0&&pc>=0&&pr<n&&pc<n&&fits(B[pr][pc],T))continue;
+    const cells=[[r,c]];let rr=r+dr,cc=c+dc;while(rr>=0&&cc>=0&&rr<n&&cc<n&&fits(B[rr][cc],T)){cells.push([rr,cc]);rr+=dr;cc+=dc}
+    if(cells.length<3||cells.every(([a,b])=>B[a][b].j))continue;
+    const key=kind+dr+dc+cells.map(x=>x.join('.')).join('|');if(seen.has(key))continue;seen.add(key);
+    runs.push({cells:cells,t:T,kind:kind});
+  }
+  // un comodín puede casar con dos colores en el mismo sitio: quita las líneas contenidas en otras
+  return runs.filter(a=>!runs.some(b=>b!==a&&b.cells.length>a.cells.length&&a.cells.every(x=>b.cells.some(y=>y[0]===x[0]&&y[1]===x[1]))));
+}
+function findShapes(G,kind){
+  const n=G.n,B=G.board,found=[],seen=new Set();
+  for(const v of SHAPES[kind])for(let T=0;T<G.types;T++)for(let r=0;r<n;r++)for(let c=0;c<n;c++){
+    const cells=v.map(([a,b])=>[r+a,c+b]);
+    if(!cells.every(([a,b])=>a<n&&b<n&&fits(B[a][b],T)))continue;
+    if(cells.every(([a,b])=>B[a][b].j))continue;
+    const key=cells.map(x=>x.join('.')).sort().join('|');if(seen.has(key))continue;seen.add(key);
+    found.push({cells:cells,t:T,shape:kind});
+  }
+  return found;
+}
+function clearLines(G){
+  const n=G.n,B=G.board,hit=new Set();
+  const runs=findRuns(G);
+  const sq=findShapes(G,'sq2');
+  const shapes=[];
+  for(const k of ['L','T','cross','rect']){const f=findShapes(G,k);if(f.length){G.shapes[k]+=1;shapes.push(f[0]);f.forEach(s=>s.cells.forEach(([a,b])=>hit.add(a*n+b)))}}
+  for(const q of sq){q.cells.forEach(([a,b])=>hit.add(a*n+b))}
+  if(sq.length)G.squares+=countDistinct(sq);
+  for(const r of runs){G.lines++;G.byType[r.t]++;if(r.kind==='d')G.diag++;G.lens.push(r.cells.length);r.cells.forEach(([a,b])=>hit.add(a*n+b))}
+  if(runs.length>=2)G.multi++;
+  // bombas: borran su fila y su columna (en cadena)
+  const blasts=[];let changed=true;const fired=new Set();
+  while(changed){changed=false;for(const k of [...hit]){const r=(k/n)|0,c=k%n,t=B[r][c];if(t&&t.b&&!fired.has(k)){fired.add(k);blasts.push([r,c]);G.bombs++;for(let i=0;i<n;i++){if(B[r][i]&&!hit.has(r*n+i)){hit.add(r*n+i);changed=true}if(B[i][c]&&!hit.has(i*n+c)){hit.add(i*n+c);changed=true}}}}}
+  const tiles=[];for(const k of hit){const r=(k/n)|0,c=k%n;if(!B[r][c])continue;if(B[r][c].j)G.jokers++;tiles.push({r:r,c:c,tile:B[r][c]});B[r][c]=null}
+  return {lines:runs,tiles:tiles,squares:sq,shapes:shapes,blasts:blasts};
+}
+function countDistinct(sq){return sq.length}
+SHAPES.sq2=[[[0,0],[0,1],[1,0],[1,1]]];
+function events(G,cl){
+  const n=G.n,B=G.board;const ev=[];
+  if(cl.squares.length)ev.push('square');
+  for(const s of cl.shapes)ev.push('shape:'+s.shape);
+  const k=[B[0][0],B[0][n-1],B[n-1][0],B[n-1][n-1]];
+  for(let T=0;T<G.types;T++)if(k.every(t=>fits(t,T))&&!k.every(t=>t.j)){const sig='c'+k.map(t=>t.id).sort().join(',');if(!G.seen.has(sig)){G.seen.add(sig);G.corners++;ev.push('corners')}break}
+  let now=0;for(const r of B)for(const t of r)if(t)now++;
+  const full=now===n*n&&!cl.tiles.length;if(full&&!G.wasFull){G.fulls++;ev.push('full')}G.wasFull=full;
+  cl.events=ev;
+}
+function goalVal(G,g){
+  switch(g.k){
+    case 'any':return G.lines;case 'col':return G.byType[g.t];case 'diag':return G.diag;case 'multi':return G.multi;
+    case 'len':return G.lens.filter(x=>x>=g.L).length;case 'square':return G.squares;case 'shape':return G.shapes[g.s];
+    case 'corners':return G.corners;case 'streak':return G.bestStreak;case 'burst':return G.bestBurst;case 'rainbow':return G.byType.filter(x=>x>0).length;case 'full':return G.fulls;case 'eject':return g.t!=null?G.ejected[g.t]:G.ejectedAll;
+  }return 0}
+function won(G){return G.lv.goals.every(g=>goalVal(G,g)>=g.n)}
+function clone(G){const C=Object.assign({},G);C.board=G.board.map(r=>r.slice());C.lanes={};for(const s of SIDES)C.lanes[s]=G.lanes[s].map(l=>l.map(t=>Object.assign({},t)));
+  C.byType=G.byType.slice();C.ejected=G.ejected.slice();C.seen=new Set(G.seen);C.lens=G.lens.slice();C.shapes=Object.assign({},G.shapes);C.rnd=()=>.99;return C}
+function allowed(G,s){return !G.lv.only||G.lv.only.includes(s)}
+function allLanes(G){const out=[];for(const s of SIDES)if(allowed(G,s))for(let i=0;i<G.lanes[s].length;i++)out.push([s,i]);return out}
+return {allowed:allowed,LEVELS:LEVELS,SIDES:SIDES,SHAPES:SHAPES,newGame:newGame,push:push,goalVal:goalVal,won:won,clone:clone,allLanes:allLanes,laneCount:laneCount};
+})();
+if(typeof module!=='undefined')module.exports=M;
+</script>
+<script>
+"use strict";
+{
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const GAME_NAME='Pushy',VERSION='v4.5-pi',PLATFORM=(()=>{try{const ua=navigator.userAgent||'';if(/Android|iPhone|iPad|iPod|Mobile/i.test(ua)||(navigator.maxTouchPoints>1&&/Mac/.test(ua))||(matchMedia('(pointer:coarse)').matches&&!matchMedia('(pointer:fine)').matches))return 'mobile'}catch(e){}return 'desktop'})(),MOBILE=PLATFORM==='mobile'; // una sola versión: detecta móvil o escritorio
+let LANG='en'; // solo inglés (decisión del CEO, 2026-12-20)
+const tr=(es,en)=>LANG==='en'?en:es;
+// voz elegida: 'm' chico (la de siempre) o 'f' chica
+let VGEN='f',vPitch=1;
+let TAP=tr(MOBILE?'Toca':'Haz clic',MOBILE?'Tap':'Click');
+let picker=false,howTo=false,testRun=false,verTaps=0,verT=0,U=1,padX=0,score=0,lvlBonus=0,scoreBump=0,ready=false,voiceTok=0,introT0=0,hover=null,hoverBtn=null,hiNew=-1;const btns=[];
+const COL=['#ff4d6d','#ffc300','#2ec4b6','#5a7dff','#b15cff'];
+const SYM=['●','▲','■','◆','★'];let CNAME=tr(['rojas','amarillas','verdes','azules','moradas'],['red','yellow','green','blue','purple']);
+let CW=innerWidth,CH=innerHeight,DPR=1,cs=48,R=160,cx=CW/2,cy=CH/2,G=null,tNow=0;
+const vis=new Map(),fx=[],floats=[];
+let lvl=0,timeLeft=0,phase='title',endMsg=null,lastTick=0,shake=0,jam=0;const pushTimes=[];
+const JAM_ON=false,JAM_N=4,JAM_WIN=1,JAM_TIME=1.5; // atasco desactivado (el CEO no lo quiere de momento)
+let best=0;try{best=+localStorage.getItem('pushy_best')||0}catch(e){}
+// ---------- sonido ----------
+let AC=null,muted=false,master=null;
+function au(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=1;master.connect(AC.destination)}catch(e){}}if(AC&&AC.state==='suspended')AC.resume()}
+function tone(f,d,type,v,f2,delay){if(!AC||muted)return;const t=AC.currentTime+(delay||0);const o=AC.createOscillator(),g=AC.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v||.1,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(master);o.start(t);o.stop(t+d+.03)}
+function noise(d,v,freq,delay){if(!AC||muted)return;const t=AC.currentTime+(delay||0);const b=AC.createBuffer(1,Math.max(1,AC.sampleRate*d|0),AC.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*(1-i/a.length);const sn=AC.createBufferSource(),g=AC.createGain(),f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=freq||1200;sn.buffer=b;g.gain.value=v;sn.connect(f);f.connect(g);g.connect(master);sn.start(t)}
+// ---------- voz que lee el reto ----------
+// Elige la voz española más natural disponible: primero las "neural/natural/online" (Edge, Windows, Android),
+// luego las de Google y Apple, siempre femeninas si se sabe.
+// ---------- partículas y efectos visuales "juicy" ----------
+const sparks=[],waves=[];
+const bokeh=[];
+for(let i=0;i<26;i++){
+  bokeh.push({
+    x:Math.random(),y:Math.random(),
+    vx:(Math.random()-.5)*.008,vy:-.005-Math.random()*.01,
+    r:10+Math.random()*28,
+    col:COL[i%COL.length],
+    a:.03+Math.random()*.055,
+    ph:Math.random()*Math.PI*2
+  });
+}
+let boardGlow=0,boardGlowCol='#7dffb0';
+
+// Fichas flotantes decorativas para la pantalla de inicio
+const titleTiles=[];
+for(let i=0;i<16;i++){
+  titleTiles.push({
+    x:Math.random(),y:Math.random(),
+    vx:(Math.random()-.5)*.018,vy:(Math.random()-.5)*.014,
+    rot:Math.random()*Math.PI*2,vr:(Math.random()-.5)*.45,
+    s:.48+Math.random()*.55,
+    t:i%5,
+    j:i===14,
+    b:i===15,
+    a:.14+Math.random()*.22,
+    ph:Math.random()*Math.PI*2
+  });
+}
+let voice=null,spoke=-1,unlocked=false;
+// Motor de voz de "Locutora": elige la voz femenina más natural del navegador para el idioma (descarta voces masculinas y de broma).
+const deacc=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const VFEM={es:'elvira abril estrella irene laia lia triana vera ximena arabella dalia beatriz candela carlota larissa marina nuria renata elena sofia catalina salome maria belkys ramona andrea teresa marta karla yolanda margarita camila karina tania lorena paloma valentina paola helena laura sabina monica paulina marisol isabela soledad angelica francisca lucia penelope mia lupe ines conchita esperanza'.split(' '),
+  en:'aria jenny michelle ana sonia libby natasha clara emma ava ashley cora elizabeth jane nancy sara amber hazel susan zira samantha karen moira tessa fiona victoria serena allison kate kathy martha nicky siri female'.split(' ')};
+const VMALE={es:'alvaro jorge diego pablo juan raul arnau dario elias esteban saul tomas gerardo liberto alonso andres enrique miguel carlos federico pedro mateo jose alex gonzalo luciano nil emilio rodrigo sergio victor yago cecilio luis mario roberto marcelo javier gabriel manuel jaime'.split(' '),
+  en:'guy ryan christopher eric davis brian andrew daniel alex fred tom mark david george james oliver thomas william roger steffan tony jason male aaron arthur gordon rishi'.split(' ')};
+const NOVELTY='flo grandma grandpa sandy shelley eddy reed rocko bells bubbles boing bahh albert jester organ trinoids whisper zarvox superstar cellos'.split(' ');
+// Voces de Google en Chrome: el nombre no dice el género, así que va en una tabla.
+const GOOGLE_G={'google espanol':'m','google espanol de estados unidos':'f','google us english':'f','google uk english female':'f','google uk english male':'m'};
+// Devuelve [género 'f'/'m'/null, calidad] (o null si es una voz de broma)
+function vinfo(v,lg){const n=deacc(v.name).trim(),w=n.split(/[^a-z]+/);
+  if(w.some(x=>NOVELTY.includes(x))||/espeak|festival/.test(n))return null;
+  const google=/google/.test(n);let g=GOOGLE_G[n]||null;
+  if(!g){const fem=w.some(x=>VFEM[lg].includes(x)),male=w.some(x=>VMALE[lg].includes(x));g=male?'m':fem?'f':null}
+  let q=/natural|online|neural|premium|enhanced|mejorad|siri/.test(n)?100:google?70:/microsoft/.test(n)?30:55;
+  if(lg==='es'&&/es[-_]es/i.test(v.lang))q+=5;if(lg==='en'&&/en[-_](us|gb)/i.test(v.lang))q+=5;return [g,q]}
+// La mejor voz del género pedido. Si el aparato no dice el género de sus voces: la primera para chico y otra distinta para chica.
+let vCands=[],vIdx=0;const vKey=()=>'pushy_v_'+LANG+VGEN;
+function pickVoice(){if(!('speechSynthesis' in window))return;const lg=LANG;const vs=speechSynthesis.getVoices().filter(v=>new RegExp('^'+lg,'i').test(v.lang));
+  const all=vs.map(v=>({v,i:vinfo(v,lg)})).filter(x=>x.i).sort((a,b)=>b.i[1]-a.i[1]);
+  const kn=all.filter(x=>x.i[0]===VGEN),unk=all.filter(x=>x.i[0]===null),oth=all.filter(x=>x.i[0]&&x.i[0]!==VGEN);vPitch=1;
+  if(kn.length)vCands=kn.concat(unk).map(x=>x.v);
+  else if(unk.length){const u=unk.map(x=>x.v);vCands=VGEN==='f'&&u.length>1?[u[1],u[0]].concat(u.slice(2)):u;if(unk.length===1&&!oth.length)vPitch=VGEN==='f'?1.25:.75}
+  // solo hay voces del otro género: se usa la mejor cambiando el tono
+  else{vCands=oth.length?oth.map(x=>x.v):vs.slice(0,1);vPitch=VGEN==='f'?1.25:.75}
+  let saved=null;try{saved=localStorage.getItem(vKey())}catch(e){}
+  vIdx=Math.max(0,vCands.findIndex(v=>v.voiceURI===saved));voice=vCands[vIdx]||null}
+// tocar el nombre de la voz pasa a la siguiente voz del mismo tipo (como el selector de Locutora)
+function nextVoice(){if(vCands.length<2){sayLine(tr('Tu aparato no tiene más voces de este tipo.','Your device has no other voices of this kind.'));return}
+  vIdx=(vIdx+1)%vCands.length;voice=vCands[vIdx];try{localStorage.setItem(vKey(),voice.voiceURI)}catch(e){}sayLine(pick(tr(['¿Mejor así? Bueno, mejor que tú jugando seguro.','Nueva voz. Mismo desprecio.','¿Y esta? Esta suena más a que me caes mal.'],['Better? Well, better than your playing, for sure.','New voice. Same contempt.','How about this one? This one sounds more like I don\'t like you.'])))}
+function setVGen(g){VGEN=g;try{localStorage.setItem('pushy_vgen3',g)}catch(e){}loadPack();voice=null;pickVoice();FR=tr(FR_ES,FR_EN);fixFR()}
+const vShort=()=>PACKS[LANG+VGEN]?PACK_NAME[LANG+VGEN]:voice?voice.name.replace(/\s*[-(].*$/,'').replace(/^Microsoft\s+/,'').replace(/\s+Online$/,''):'—';
+const vCount=()=>!PACKS[LANG+VGEN]&&vCands.length>1?'  ('+(vIdx+1)+'/'+vCands.length+') ›':'';
+if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice;let tries=0;const pv=setInterval(()=>{if(voice||++tries>20)clearInterval(pv);else pickVoice()},250)}
+function setLang(l){LANG=l;try{localStorage.setItem('pushy_lang',l)}catch(e){}TAP=tr(MOBILE?'Toca':'Haz clic',MOBILE?'Tap':'Click');CNAME=tr(['rojas','amarillas','verdes','azules','moradas'],['red','yellow','green','blue','purple']);
+  SHN=tr({L:'L',T:'T',cross:'cruz',rect:'rectángulo'},{L:'L',T:'T',cross:'cross',rect:'rectangle'});FR=tr(FR_ES,FR_EN);fixFR();loadPack();PIECE_TXT=tr(PIECE_ES,PIECE_EN);introTxt=null;voice=null;pickVoice();rotText();document.documentElement.lang=l}
+function rotText(){const r=document.getElementById('rot');if(!r)return;r.querySelector('div').textContent=tr('Pon el móvil en horizontal','Turn your phone sideways');r.querySelector('small').textContent=tr('Pushy está pensado para jugar con los dos pulgares.','Pushy is made to be played with both thumbs.');document.getElementById('anyway').textContent=tr('Probar igualmente','Try anyway')}
+function sayClip(key,txt){sayLine(txt)}
+// Lectura al estilo de Locutora: se trocea en frases, cada frase con su pausa (los puntos suspensivos dan la pausa cómica),
+// se guardan las locuciones para que el navegador no las pierda y no se corta en las voces de Google.
+// ---------- Locuciones GRABADAS (generadas con la app Locutora / voz neuronal) ----------
+// Cada paquete voz-<idioma><f|m>.json trae un audio por frase, buscado por una huella del texto.
+// Si una frase no tiene audio, se usa la voz del navegador como respaldo.
+const PACKS={},PACK_NAME={esf:'Dora',esm:'Álex',enf:'ROJA',enm:'Michael'};let packTry={};
+const vnorm=t=>String(t).replace(/\.\.\./g,'…').replace(/\s+/g,' ').trim();
+function fnv(t){let h=0x811c9dc5;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0}return ('0000000'+h.toString(16)).slice(-8)}
+function loadPack(){const k=LANG+VGEN;if(PACKS[k]||packTry[k])return;packTry[k]=1;
+  fetch('voz-'+k+'.json').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.clips)PACKS[k]=j.clips}).catch(()=>{})}
+const packClip=t=>{const P=PACKS[LANG+VGEN];return P?P[fnv(vnorm(t))]:null};
+const AUD=new Audio();AUD.preload='auto';let audUnlocked=false,sayRetry=null;
+const SILENT='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//OEwAAAAAAAAAAAAEluZm8AAAAPAAAABwAAA2AAVVVVVVVVVVVVVVVVVVVxcXFxcXFxcXFxcXFxcY6Ojo6Ojo6Ojo6Ojo6Oqqqqqqqqqqqqqqqqqqqqx8fHx8fHx8fHx8fHx8fj4+Pj4+Pj4+Pj4+Pj4///////////////////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQEIAAAAAAAAANgmVBi7QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//NExAAAAANIAAAAAExBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExFMAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExKYAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExKwAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExKwAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';
+function unlockAudio(){if(audUnlocked)return;audUnlocked=true;try{AUD.src=SILENT;const p=AUD.play();if(p&&p.catch)p.catch(()=>{audUnlocked=false})}catch(e){}}
+let talkRun=0,talking=false,talkKeep=[];
+function vParts(txt){txt=String(txt).replace(/\.\.\./g,'…').replace(/\s+/g,' ').trim();
+  let ps=txt.match(/[^.!?…]+[.!?…]*["»”')]*\s*|[.!?…]+\s*/g)||[txt];ps=ps.map(x=>x.trim()).filter(x=>/[\p{L}\p{N}]/u.test(x));
+  const max=voice&&/google/i.test(voice.name)?150:260;const out=[];for(const p of ps){if(p.length<=max){out.push(p);continue}let buf='';for(const c of p.match(/[^,]+,?\s*/g)||[p]){if(buf&&(buf+c).length>max){out.push(buf.trim());buf=''}buf+=c}if(buf.trim())out.push(buf.trim())}
+  return out}
+const vGap=p=>/…$/.test(p)?420:/[?!]["»”')]*$/.test(p)?240:/[.]["»”')]*$/.test(p)?170:90;
+function sayLine(txt,onEnd){if(muted||!unlocked)return null;
+  const clip=packClip(txt);
+  if(clip){const id=++talkRun;try{speechSynthesis.cancel()}catch(e){}talking=true;
+    const fin=()=>{if(id!==talkRun)return;talking=false;if(onEnd)onEnd()};
+    try{AUD.pause();AUD.onended=fin;AUD.onerror=fin;AUD.src='data:audio/mpeg;base64,'+clip.a;AUD.currentTime=0;const p=AUD.play();if(p&&p.catch)p.catch(e=>{if(e&&e.name==='NotAllowedError'&&id===talkRun){sayRetry=()=>{if(id!==talkRun)return;const q=AUD.play();if(q&&q.catch)q.catch(fin)}}else fin()});
+      setTimeout(fin,(clip.d+2)*1000)}catch(e){fin()}
+    return {clip:true}}
+  if(!('speechSynthesis' in window))return null;
+  try{const id=++talkRun;talkKeep=[];speechSynthesis.cancel();const parts=vParts(txt);talking=true;
+    const fin=()=>{if(id!==talkRun)return;talking=false;if(onEnd)onEnd()};
+    const next=i=>{if(id!==talkRun)return;if(i>=parts.length){fin();return}
+      const u=new SpeechSynthesisUtterance(parts[i]);if(voice)u.voice=voice;u.lang=voice?voice.lang:tr('es-ES','en-US');u.rate=1.1;u.pitch=vPitch;u.volume=1;talkKeep.push(u);
+      let done=false;const go=()=>{if(done||id!==talkRun)return;done=true;setTimeout(()=>next(i+1),vGap(parts[i]))};u.onend=go;u.onerror=go;
+      // si el navegador no avisa al acabar, se sigue igual
+      setTimeout(()=>{let busy=false;try{busy=speechSynthesis.speaking}catch(e){}if(!busy)go();else setTimeout(go,4000)},2500+parts[i].length*110);
+      speechSynthesis.speak(u)};
+    next(0);return {parts}}catch(e){talking=false;return null}}
+function unlockSpeech(){unlockAudio();try{if('speechSynthesis' in window){const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}}catch(e){}}
+let SHN=tr({L:'L',T:'T',cross:'cruz',rect:'rectángulo'},{L:'L',T:'T',cross:'cross',rect:'rectangle'});
+const ASK={streak:g=>`Racha de ${g.n}`,burst:g=>`${g.n} fichas de golpe`,rainbow:g=>`Líneas de ${g.n} colores`,len:g=>`Quiero ${g.n===1?'una línea':g.n+' líneas'} de ${g.L} o más`,shape:g=>g.n>1?`Hazme ${g.n} formas en ${SHN[g.s]}`:`Hazme una forma en ${SHN[g.s]}`,any:g=>`Quiero ${g.n} líneas`,col:g=>`Quiero ${g.n} líneas ${CNAME[g.t]}`,diag:g=>`Quiero ${g.n} líneas en diagonal`,multi:g=>`Quiero ${g.n===1?'un doble':g.n+' dobles'}: dos líneas de un solo empujón`,long:g=>`Quiero ${g.n} líneas de cuatro o más`,
+  square:g=>g.n>1?`Hazme ${g.n} cuadrados del mismo color`:'Hazme un cuadrado del mismo color',corners:g=>'Pon las cuatro esquinas del mismo color',empty:g=>g.n>1?`Deja el tablero vacío ${g.n} veces`:'Deja el tablero completamente vacío',
+  full:g=>'Llena el tablero entero... sin hacer ni una sola línea',eject:g=>`Echa fuera ${g.n} fichas ${g.t!=null?CNAME[g.t]:''}`};
+// ---------- Frases de la presentadora (sarcásticas). {n} = número de nivel ----------
+const FR_ES={
+open:[
+ 'Nivel {n}. Vamos allá, que no tengo todo el día.',
+ 'Nivel {n}. Respira hondo. Yo no puedo, soy un programa, pero tú sí.',
+ 'Nivel {n}. A ver si esta vez me sorprendes. Para bien, digo.',
+ 'Nivel {n}. Te he preparado algo especial. Especialmente difícil.',
+ 'Nivel {n}. Tranquilidad, que esto es un juego. Bueno, es tu orgullo.',
+ 'Nivel {n}. Ponte cómodo. O no, que vas a sufrir igual.',
+ 'Nivel {n}. Te veo con ganas. O con sueño. Desde aquí no se distingue.',
+ 'Nivel {n}. Esto lo hace un niño de cinco años. Busca uno si hace falta.',
+ 'Nivel {n}. Las fichas ya están nerviosas. Tú también deberías.',
+ 'Nivel {n}. Si fallas, no pasa nada. Bueno, vuelves al principio. Pero aparte de eso, nada.',
+ 'Nivel {n}. Venga, demuéstrame que no eres como los demás. Spoiler: lo eres.',
+ 'Nivel {n}. Cada vez que empujas una ficha, un psicólogo toma nota.',
+],
+grow:[
+ 'El tablero ha crecido. Como tus problemas.',
+ 'Más grande, más fichas, más formas de equivocarte.',
+ 'Tablero nuevo. Mismo jugador. Qué pena.',
+ 'Ahora es más grande. No te lo tomes como algo personal. O sí.',
+],
+goal:{
+ any:['Líneas. Lo básico. Como tú.','Líneas de tres. No te pido milagros, de momento.'],
+ col:['De un color concreto. Sí, los colores importan. Esto no es tu armario.'],
+ diag:['En diagonal. Torcidas, como tus decisiones.','Diagonales. Las líneas con personalidad.'],
+ multi:['Dos líneas de un solo empujón. Multitarea, cielo.','Un doble. Dos pájaros de un tiro. Pobres pájaros.'],
+ len:['Líneas largas. Que el tamaño sí importa.','Largas. Más largas que mi paciencia contigo.'],
+ square:['Cuadrados. No rombos. Te conozco.','Un cuadradito perfecto. Como tu vida social: pequeña.'],
+ shape:['Una forma completa. Como el Tetris, pero con más vergüenza.','Formas. Si dejas que se cierre la línea antes de tiempo, se te escapa. Tú sabrás.'],
+ corners:['Las cuatro esquinas iguales. Esas cosas puntiagudas, sí.','Esquinas. Como en las que te quedas en las fiestas.'],
+ full:['Llena el tablero sin hacer ni una línea. Por fin algo que te sale natural: hacerlo mal.','Llénalo todo sin que coincida nada. Como una cena de Navidad.'],
+ eject:['Echa fichas fuera. Echar cosas de tu vida se te da bien, ¿no?','Fuera del tablero. Sin piedad. Como Hacienda.'],
+},
+pieces:{
+ pair:['Ojo: algunas fichas vienen enganchadas de dos en dos. Entran juntas. Como las parejas pesadas.'],
+ joker:['Novedad: la estrella arcoíris vale por cualquier color. Es el comodín. Lo contrario que tú.'],
+ bomb:['Hay bombas. Si caen en una línea, se llevan su fila y su columna. Qué bonito es destruir.'],
+},
+win:[
+ 'Vaya. Lo has conseguido. No me lo esperaba, la verdad.','Bien hecho. Ponlo en tu currículum.','Bravo. Lo digo con un treinta por ciento de sinceridad.',
+ 'Mira tú. Hasta un reloj parado acierta dos veces al día.','No ha estado mal. Para ti.','Superado. Tu madre estaría orgullosa. O sorprendida.',
+ 'Lo has hecho. Que conste que yo no he dicho que fuera difícil.','Muy bien. Ahora no te lo creas mucho.','Ha sido casi elegante. Casi.',
+ 'Enhorabuena. Te daría un abrazo, pero soy una voz.','Vale, vale. Me callo. Un segundo. Ya.','¿Has visto? Si piensas un poco, funciona.',
+ 'Correcto. Siguiente. No te duermas en los laureles.','Victoria. Disfrútala, que lo que viene es peor.','Me has convencido. Por ahora.',
+],
+lose:[
+ 'Se acabó. Tranquilo, no se lo diré a nadie. Bueno, a todo el mundo.','Game over. Lo importante es participar. Mentira.','De vuelta al nivel uno. Como en la vida.',
+ 'Casi. Y casi, cariño, no cuenta.','El tiempo se ha acabado. Tu dignidad, hace rato.','Perdiste. Pero con mucho estilo. No, la verdad es que no.',
+ 'Otra vez será. Y otra. Y otra.','Vaya desastre. Me ha encantado.','Las fichas te mandan saludos. Y se ríen.',
+ 'Has perdido contra unas fichas de colores. Piénsalo.','No pasa nada. Bueno, sí pasa: que empiezas de cero.','Fin. Ve a por un café y vuelve con otra actitud.',
+],
+alarm:[
+ 'Diez segundos. No es por meter presión. Bueno, sí.','Diez segundos. Respira. O no, que se acaba.','Diez segundos, cielo. Tic, tac.',
+ 'Se acaba el tiempo. Como mi paciencia.','Diez segundos. Ahora es cuando sudas.','Cuenta atrás. Esto se pone interesante. Para mí.',
+ 'Diez. Nueve. Bueno, ya lo ves en pantalla.','Últimos segundos. Haz como que sabes lo que haces.',
+],
+line:['Eso es.','Una menos.','Mira, una línea. Qué ilusión.','Bien. Sigue así, que me aburro.','Ajá.','Esa sí.','Línea. Aplausos tímidos.','Bueno, algo es algo.','Hala, a la basura.','Ni tan mal.'],
+double:['¡Doble! Vale, eso ha sido bonito.','Dos de golpe. Me estás asustando.','Doble. Que no se te suba a la cabeza.'],
+shape:['Forma completa. Estoy casi emocionad{a}.','Eso ha sido de Tetris profesional.','Mira qué forma tan bonita. Ni Picasso.'],
+square:['Cuadrado. Redondo no, cuadrado.','Un cuadrado perfecto. Tú no, el cuadrado.'],
+bomb:['¡Bum! Qué bonito es romper cosas.','Explosión. Lo mejor del día.'],
+joker:['El comodín. Hasta tú lo sabes usar.'],
+idle:['¿Sigues ahí?','Las fichas no se empujan solas, ¿eh?','Pensar está bien. Pero el reloj no espera.','¿Te has quedado dormido? Avísame.','Hola. Hola. ¿Hay alguien?','Mientras piensas, el tiempo sigue. Es lo que tiene.'],
+half:['Vas por la mitad. No te emociones.','Mitad del objetivo. La otra mitad es la difícil.','Medio camino. Medio. Como tus ganas.'],
+champion:'Has superado los dieciocho niveles. Increíble. De verdad. Bueno, un poco sí me lo esperaba. Enhorabuena.',
+};
+const FR_EN={
+open:[],grow:[],goal:{},pieces:{},
+win:[
+ 'Well. You did it. I genuinely did not see that coming.','Nicely done. Put it on your CV.','Bravo. Said with about thirty percent sincerity.',
+ 'Look at that. Even a stopped clock is right twice a day.','Not bad. For you.','Cleared. Your mother would be proud. Or surprised.',
+ 'You did it. For the record, I never said it was hard.','Very good. Now don\'t let it go to your head.','That was almost elegant. Almost.',
+ 'Congratulations. I\'d hug you, but I\'m a voice.','Fine, fine. I\'ll shut up. For a second. Done.','See? Think a little and it works.',
+ 'Correct. Next. Don\'t rest on your laurels.','Victory. Enjoy it, what comes next is worse.','You\'ve convinced me. For now.',
+],
+lose:[
+ 'It\'s over. Don\'t worry, I won\'t tell anyone. Well, everyone.','Game over. Taking part is what matters. Kidding.','Back to level one. Just like real life.',
+ 'Close. And close, darling, doesn\'t count.','Time\'s up. Your dignity left a while ago.','You lost. But in style. No, not really.',
+ 'Maybe next time. And the time after. And the one after that.','What a disaster. I loved it.','The tiles say hi. And they\'re laughing.',
+ 'You lost to some coloured squares. Think about that.','It\'s fine. Well, you start from zero, but apart from that, fine.','The end. Get a coffee and come back with a better attitude.',
+],
+alarm:[
+ 'Ten seconds. No pressure. Well, some pressure.','Ten seconds. Breathe. Or don\'t, it\'s running out.','Ten seconds, darling. Tick tock.',
+ 'Time is running out. Like my patience.','Ten seconds. This is where you sweat.','Countdown. Now it gets interesting. For me.',
+ 'Ten. Nine. Well, you can read.','Last seconds. Pretend you know what you\'re doing.',
+],
+line:['There you go.','One down.','Look, a line. How exciting.','Good. Keep going, I\'m bored.','Uh huh.','That one counts.','A line. Polite applause.','Well, it\'s something.','Into the bin.','Not terrible.'],
+double:['A double! Fine, that was pretty.','Two at once. You\'re scaring me.','Double. Don\'t get cocky.'],
+shape:['A full shape. I\'m almost moved.','That was professional-grade Tetris.','What a lovely shape. Picasso, eat your heart out.'],
+square:['A square. Not round. Square.','A perfect square. Not you, the square.'],
+bomb:['Boom! Breaking things is so satisfying.','Explosion. Best part of my day.'],
+joker:['The wildcard. Even you can use that.'],
+idle:['Still there?','The tiles don\'t push themselves, you know.','Thinking is nice. The clock disagrees.','Did you fall asleep? Let me know.','Hello? Hello? Anyone?','While you think, time keeps going. Funny how that works.'],
+half:['Halfway there. Don\'t get excited.','Half the goal. The other half is the hard one.','Halfway. Half. Like your effort.'],
+champion:'You beat all eighteen levels. Incredible. Truly. Well, I kind of saw it coming. Congratulations.',
+};
+
+// ---------- más frases (v3.9) ----------
+const MORE_ES={"win": ["Lo has conseguido. Voy a fingir que me alegro.", "Nivel superado. Que no se entere nadie de lo que has tardado.", "Bien. Ya puedes contárselo a alguien que no te conozca.", "Has ganado. Las fichas piden la revancha. Y un abogado.", "Correcto. Me vas a obligar a buscar insultos nuevos.", "Enhorabuena. Ese ha sido tu momento de gloria del año.", "Superado. Hasta yo estoy un poco impresionad{a}. Un poco.", "Muy bien. Ahora haz como que lo tenías planeado.", "Ganaste. Las estadísticas dicen que no debería haber pasado.", "Bien jugado. No sé cómo, pero bien jugado.", "Pasas de nivel. Yo también me he sorprendido, tranquilo.", "Hecho. Si sigues así voy a tener que respetarte. Qué pereza.", "Victoria. Abrázate tú solo, que yo no tengo brazos.", "Lo has logrado. Apúntalo en algún sitio, que no se va a repetir.", "Nada mal. Has vencido a unos cuadrados de colores. El mundo es tuyo."], "winFast": ["¿Ya? Pero si no me ha dado tiempo ni a burlarme.", "Rapidísimo. ¿Has hecho trampa, o es que hoy has desayunado?", "Así de rápido, sí. Me has dejado sin frase preparada.", "Qué velocidad. Ojalá contestaras así los mensajes.", "Récord de velocidad. Ahora no te vengas arriba.", "Te ha sobrado tiempo para hacerte un café. Y lo sabes."], "winClose": ["¡Por los pelos! Literalmente, por los pelos.", "En el último segundo. Me encanta el drama.", "Uf. Casi me da algo. A ti también, se te notaba.", "Has ganado con la lengua fuera. Muy elegante no ha sido.", "Justito. Como cuando llegas al tren con el corazón en la boca.", "Por un pelo. El reloj está indignado."], "lose": ["Perdiste. Las fichas lo van a contar en su grupo de WhatsApp.", "Fin de la partida. Y de tu dignidad, de paso.", "Game over. Respira. Llora un poco. Y vuelve.", "Has perdido. No te preocupes, a todos nos pasa. Bueno, a ti más.", "Se acabó el tiempo. El talento se acabó antes.", "Has perdido. Lo bueno es que ya no puedes caer más bajo. Bueno, sí: al nivel uno.", "Derrota. Lo he grabado, por si quieres verlo luego.", "Fin. Tranquilo, lo de jugar bien está sobrevalorado.", "Pues no. Hoy no era tu día. Ni ayer, por lo que veo.", "Perdiste. Se te da genial. Perder, digo.", "Game over. Ahora viene la parte en la que le echas la culpa al juego.", "Has perdido. Las fichas no se ríen de ti. Bueno, un poco sí."], "loseClose": ["¡Casi! Te faltaba nada. Que es justo lo que has hecho al final: nada.", "Tan cerca... y tan lejos. Sobre todo lejos.", "Te faltaba un empujón. Uno. Qué rabia. Para ti, a mí me da igual.", "Por un pelo. Esta me la apunto para reírme luego.", "Casi lo tenías. Casi tengo yo un cuerpo, y aquí estamos.", "Lo tenías en la mano. Y se te ha caído. Como el móvil en la cara."], "loseFar": ["Ni te has acercado. ¿Estabas jugando o haciendo otra cosa?", "No has hecho ni la mitad. Ni la mitad de la mitad.", "Eso no ha sido perder. Ha sido no presentarse.", "El reto era ese, no el contrario. Te lo digo por si acaso.", "Interesante estrategia: no hacer nada. No ha funcionado.", "He visto tostadoras con más iniciativa."], "pb": ["Nuevo récord personal. Sigue siendo poco, pero es tuyo.", "Has llegado más lejos que nunca. El listón estaba en el suelo, pero bueno.", "Tu mejor marca. Enmárcala. Al lado de la de natación de primaria."], "alarm": ["Diez segundos. Buen momento para empezar a jugar.", "Diez segundos. Yo que tú me daría prisa. Pero no soy tú, por suerte.", "Tic, tac. Tic, tac. Me encanta este sonido.", "Diez segundos. Si sabes rezar, ahora es el momento.", "Diez segundos. Sin presión. Bueno... toda la presión.", "Corre, corre, corre. Es lo más emocionante que has hecho hoy."], "idle": ["¿Estás pensando, o te has quedado en pausa tú también?", "Las fichas se están aburriendo. Y yo también.", "Puedes tocar la pantalla. No muerde.", "Esto es un juego de empujar. Empujar. Está en el nombre.", "Si esperas a que se resuelva solo, te aviso: no.", "Mira el reloj. Ahora mira las fichas. Ahora haz algo.", "¿Hola? Si te has ido a por patatas, tráeme unas.", "Estoy contando los segundos que pierdes. Llevo muchos."], "half": ["Mitad. Si sigues a este ritmo, igual llegas. Igual.", "Vas por la mitad. No celebres todavía, que te conozco.", "La mitad ya está. La otra mitad no se hace sola, ¿eh?", "Medio objetivo. Medio aplauso."], "line": ["Vale.", "Otra.", "Bien, bien.", "Hasta ahí llego yo también.", "Correcto. Y aburrido.", "Eso, a la papelera.", "Una línea. No te pongas medallas.", "Mira, sabe hacer líneas.", "Sigue, sigue.", "Así se hace. Más o menos."], "double": ["¡Doble! ¿Quién eres y qué has hecho con el de antes?", "Dos de una. Así me gusta. Bueno, tampoco te emociones.", "¡Doble! Ese ha sido sin querer, ¿verdad?", "Dos líneas. Casi me haces sonreír."], "shape": ["Forma perfecta. Le haría una foto si tuviera manos.", "Esa forma la has hecho a propósito. Seguro. Claro que sí.", "¡Forma! Mira, eso sí que tiene mérito."], "square": ["Cuadrado. Cuatro fichas de acuerdo. Más que en tu familia.", "Un cuadrado. Geometría de primaria, pero aplaudo.", "Cuadradito. Qué mono."], "bomb": ["¡Bum! Eso ha sonado a despido.", "Explosión. Por fin algo de acción.", "¡Bum! Ni las fichas se lo esperaban."], "joker": ["El comodín. Ese que hace el trabajo por ti.", "Comodín. Ayuda externa. Lo apunto."], "streak": ["Racha. No te lo creas mucho.", "Tres seguidas. ¿Seguro que eres tú?", "Estás en racha. Ya se te pasará.", "Vas encadenando. Me empieza a dar miedo."], "dry": ["¿Estás empujando al azar? Porque lo parece.", "Muchos empujones, pocas líneas. Como tu vida social.", "Empujar por empujar no es una estrategia.", "Llevas un rato sin hacer nada útil. Lo digo con cariño.", "Las fichas no van a encajar por pena."], "big": ["¡Línea larguísima! Vale, eso ha sido bonito.", "Cinco en fila. Hasta yo me he quedado callad{a}. Un segundo.", "Línea larga. Larga como mis quejas sobre ti."]};
+const MORE_EN={"win": ["You did it. I'll pretend I'm happy about it.", "Level cleared. Let's not tell anyone how long it took.", "Good. Now go tell someone who doesn't know you.", "You won. The tiles want a rematch. And a lawyer.", "Correct. You're forcing me to find new insults.", "Congratulations. That was your moment of glory for the year.", "Cleared. Even I am a little impressed. A little.", "Very good. Now act like you planned it.", "You won. The statistics say that shouldn't have happened.", "Well played. No idea how, but well played.", "Next level. I'm surprised too, don't worry.", "Done. Keep this up and I'll have to respect you. Ugh.", "Victory. Hug yourself, I don't have arms.", "You made it. Write it down somewhere, it won't happen again.", "Not bad. You beat some coloured squares. The world is yours."], "winFast": ["Already? I didn't even have time to mock you.", "Super fast. Did you cheat, or did you just have breakfast today?", "That fast, yes. You left me without a prepared line.", "What speed. If only you answered messages like that.", "Speed record. Now don't get carried away.", "You had time left to make a coffee. And you know it."], "winClose": ["By a hair! Literally, by a hair.", "In the very last second. I love the drama.", "Phew. I nearly had a heart attack. So did you, I could tell.", "You won gasping for air. Not very elegant.", "Just about. Like catching the train with your heart in your mouth.", "By a hair. The clock is outraged."], "lose": ["You lost. The tiles will share it in their group chat.", "Game over. And your dignity too, while we're at it.", "Game over. Breathe. Cry a little. Come back.", "You lost. Don't worry, it happens to everyone. Well, to you more.", "Time's up. The talent ran out earlier.", "You lost. The good news is you can't sink any lower. Well, yes: level one.", "Defeat. I recorded it, in case you want to watch it later.", "The end. Relax, playing well is overrated.", "Nope. Not your day. Nor yesterday, by the looks of it.", "You lost. You're great at it. Losing, I mean.", "Game over. Now comes the part where you blame the game.", "You lost. The tiles aren't laughing at you. Well, a little."], "loseClose": ["Close! You were missing nothing. Which is exactly what you did at the end: nothing.", "So close... and so far. Mostly far.", "One more push. Just one. How annoying. For you, I don't care.", "By a hair. I'm saving that one to laugh at later.", "You almost had it. I almost have a body, and here we are.", "You had it in your hand. And you dropped it. Like your phone on your face."], "loseFar": ["You didn't even get close. Were you playing or doing something else?", "You didn't do half of it. Not even half of half.", "That wasn't losing. That was not showing up.", "The goal was that, not the opposite. Just saying.", "Interesting strategy: doing nothing. It didn't work.", "I've seen toasters with more initiative."], "pb": ["New personal best. Still not much, but it's yours.", "Further than ever. The bar was on the floor, but still.", "Your best ever. Frame it. Next to your primary school swimming medal."], "alarm": ["Ten seconds. Good time to start playing.", "Ten seconds. I'd hurry if I were you. Luckily, I'm not.", "Tick, tock. Tick, tock. I love that sound.", "Ten seconds. If you know how to pray, now's the time.", "Ten seconds. No pressure. Well... all the pressure.", "Run, run, run. The most exciting thing you've done today."], "idle": ["Are you thinking, or did you pause too?", "The tiles are getting bored. So am I.", "You can touch the screen. It doesn't bite.", "This is a pushing game. Pushing. It's in the name.", "If you're waiting for it to solve itself: it won't.", "Look at the clock. Now look at the tiles. Now do something.", "Hello? If you went to get crisps, bring me some.", "I'm counting the seconds you waste. It's a lot."], "half": ["Halfway. At this pace you might make it. Might.", "Halfway. Don't celebrate yet, I know you.", "Half done. The other half won't do itself, you know.", "Half the goal. Half a round of applause."], "line": ["Fine.", "Another one.", "Good, good.", "Even I could do that.", "Correct. And boring.", "Into the bin.", "One line. No medals yet.", "Look, it can make lines.", "Keep going.", "That's how it's done. Sort of."], "double": ["Double! Who are you and what did you do with the old you?", "Two at once. I like it. Well, don't get excited.", "Double! That was an accident, wasn't it?", "Two lines. You almost made me smile."], "shape": ["Perfect shape. I'd take a photo if I had hands.", "You made that shape on purpose. Sure. Of course you did.", "A shape! Now that actually deserves credit."], "square": ["A square. Four tiles agreeing. More than your family ever did.", "A square. Primary school geometry, but I'll clap.", "A little square. Cute."], "bomb": ["Boom! That sounded like getting fired.", "An explosion. Finally some action.", "Boom! Even the tiles didn't see that coming."], "joker": ["The wildcard. The one that does the work for you.", "Wildcard. Outside help. Noted."], "streak": ["A streak. Don't believe the hype.", "Three in a row. Are you sure it's you?", "You're on a streak. It'll pass.", "You're chaining them. I'm getting scared."], "dry": ["Are you pushing at random? Because it looks like it.", "Lots of pushing, few lines. Like your social life.", "Pushing for the sake of pushing is not a strategy.", "You haven't done anything useful for a while. Said with love.", "The tiles won't match out of pity."], "big": ["A huge line! Fine, that was pretty.", "Five in a row. Even I went quiet. For a second.", "A long line. As long as my complaints about you."]};
+for(const [F,X] of [[FR_ES,MORE_ES],[FR_EN,MORE_EN]])for(const k in X)F[k]=(Array.isArray(F[k])?F[k]:[]).concat(X[k]);
+let FR=tr(FR_ES,FR_EN);
+// frases con género de quien habla: {a} = a/o
+function fixFR(){FR=JSON.parse(JSON.stringify(FR).replace(/\{a\}/g,VGEN==='m'?'o':'a'))}fixFR();
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function newPieces(l){const L=M.LEVELS,o=[];for(const k of ['pair','joker','bomb'])if(L[l][k]&&!L.slice(0,l).some(x=>x[k]))o.push(k);return o}
+const PIECE_ES={pair:'Novedad: las fichas en bandeja entran de dos en dos',joker:'Novedad: la ficha blanca de 4 colores vale por cualquier color',bomb:'Novedad: la ficha con borde que late, si se borra, se lleva su fila y su columna'};
+const PIECE_EN={pair:'New: tiles in a tray go in two at a time',joker:'New: the white 4-colour tile counts as any colour',bomb:'New: the tile with the pulsing border takes its whole row and column with it'};
+let PIECE_TXT=tr(PIECE_ES,PIECE_EN);
+let introTxt=null;
+const NUM=['cero','una','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce'];
+const nn=n=>NUM[n]||String(n);
+const SAY={any:g=>g.n===1?'una línea':nn(g.n)+' líneas',col:g=>nn(g.n)+' líneas '+CNAME[g.t],diag:g=>g.n===1?'una diagonal':nn(g.n)+' diagonales',multi:g=>g.n===1?'un doble':nn(g.n)+' dobles',
+  len:g=>(g.n===1?'una línea de ':nn(g.n)+' líneas de ')+g.L,square:g=>g.n===1?'un cuadrado':nn(g.n)+' cuadrados',shape:g=>(g.n===1?'una ':nn(g.n)+' ')+SHN[g.s],
+  corners:g=>'cuatro esquinas iguales',full:g=>'llena el tablero sin líneas',streak:g=>'racha de '+nn(g.n).replace('una','uno'),burst:g=>nn(g.n)+' fichas de golpe',rainbow:g=>'líneas de '+nn(g.n)+' colores',eject:g=>'echa fuera '+nn(g.n)};
+const NUM_EN=['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];const ne=n=>NUM_EN[n]||String(n);
+const SAY_EN={any:g=>g.n===1?'one line':ne(g.n)+' lines',col:g=>ne(g.n)+' '+CNAME[g.t]+' lines',diag:g=>g.n===1?'one diagonal':ne(g.n)+' diagonals',multi:g=>g.n===1?'one double':ne(g.n)+' doubles',
+  len:g=>(g.n===1?'one line of ':ne(g.n)+' lines of ')+ne(g.L),square:g=>g.n===1?'one square':ne(g.n)+' squares',shape:g=>g.n===1?'one '+SHN[g.s]:ne(g.n)+' '+SHN[g.s]+'s',
+  corners:g=>'four matching corners',full:g=>'fill the board with no lines',streak:g=>'a streak of '+ne(g.n),burst:g=>ne(g.n)+' tiles at once',rainbow:g=>'lines in '+ne(g.n)+' colours',eject:g=>'push out '+ne(g.n)};
+// ---------- FASES: pantalla al empezar cada una ----------
+const PHASES=[{a:0,b:2,p:null},{a:3,b:6,p:'pair'},{a:7,b:11,p:'joker'},{a:12,b:17,p:'bomb'}];
+const PH_COL=['#7dffb0','#7dd8ff','#ffd23f','#ff8a3d'];
+const phaseOf=l=>PHASES.findIndex(f=>l>=f.a&&l<=f.b);
+const PH_SAY_ES=['Fase uno. Tablero de tres por tres y treinta segundos por nivel. Lo fácil. Disfrútalo mientras dure.',
+ 'Fase dos. Cuatro por cuatro y cuarenta segundos. Llegan las fichas en pareja: entran juntas, como los pesados.',
+ 'Fase tres. Cinco por cinco y cincuenta segundos. Llegan los comodines: valen por cualquier color. Vas a necesitar la ayuda.',
+ 'Fase cuatro. Seis por seis y un minuto. Llegan las bombas: se llevan su fila y su columna. Aquí se acaba la broma.'];
+const PH_SAY_EN=['Phase one. Three by three, thirty seconds per level. The easy part. Enjoy it while it lasts.',
+ 'Phase two. Four by four, forty seconds. Paired tiles arrive: they come in together, like clingy couples.',
+ 'Phase three. Five by five, fifty seconds. Wildcards arrive: they count as any colour. You will need the help.',
+ 'Phase four. Six by six, one minute. Bombs arrive: they take out their whole row and column. The joke ends here.'];
+const PH_NEW_ES={pair:'Novedad: fichas de dos en dos (entran juntas en una bandeja)',joker:'Novedad: comodines (la ficha blanca de 4 colores vale por cualquier color)',bomb:'Novedad: bombas (la ficha con borde que late se lleva su fila y su columna)'};
+const PH_NEW_EN={pair:'New: paired tiles (two go in together on a tray)',joker:'New: wildcards (the white 4-colour tile counts as any colour)',bomb:'New: bombs (the tile with the pulsing border takes its row and column)'};
+let phT0=0;
+function beginIntro(){if(phase!=='phase'||performance.now()-phT0<900)return;hush();phase='intro';introT0=performance.now();ready=false;if(unlocked&&!muted)setTimeout(()=>{if(phase==='intro')sayGoal()},250);else setTimeout(()=>{if(phase==='intro')ready=true},1000)}
+// barra de avance: 18 niveles agrupados por fase
+function drawProgress(y){const n=M.LEVELS.length,gap=10,seg=Math.min(30,(Math.min(CW*.8,720)-gap*3)/n-4),w=n*(seg+4)+gap*3,x0=CW/2-w/2;let x=x0;
+  for(let i=0;i<n;i++){const f=phaseOf(i);if(i&&PHASES.some(F=>F.a===i))x+=gap;ctx.fillStyle=i<lvl?PH_COL[f]:i===lvl?'#fff':'rgba(255,255,255,.16)';
+    if(i===lvl){ctx.globalAlpha=.6+.4*Math.sin(tNow*6)}ctx.beginPath();ctx.roundRect(x,y,seg,10,4);ctx.fill();ctx.globalAlpha=1;x+=seg+4}
+  ctx.textAlign='center';ctx.font='700 12px system-ui';ctx.fillStyle='rgba(255,255,255,.6)';ctx.fillText(tr('Nivel ','Level ')+(lvl+1)+tr(' de ',' of ')+n,CW/2,y+28)}
+function drawPhase(){const f=phaseOf(lvl),F=PHASES[f],L=M.LEVELS[F.a];ctx.textAlign='center';
+  ctx.fillStyle=PH_COL[f];ctx.font='900 64px system-ui';ctx.fillText(tr('FASE ','PHASE ')+(f+1),CW/2,CH/2-96);
+  ctx.fillStyle='#fff';ctx.font='700 21px system-ui';ctx.fillText(tr('Niveles ','Levels ')+(F.a+1)+tr(' a ',' to ')+(F.b+1)+'   ·   '+tr('Tablero ','Board ')+L.n+'x'+L.n+'   ·   '+L.time+tr(' segundos',' seconds'),CW/2,CH/2-52);
+  ctx.font='600 17px system-ui';ctx.fillStyle=F.p?'#7dd8ff':'rgba(255,255,255,.75)';ctx.fillText(F.p?tr(PH_NEW_ES,PH_NEW_EN)[F.p]:tr('Sin piezas especiales: solo empujar y hacer líneas','No special tiles yet: just push and make lines'),CW/2,CH/2-20);
+  if(f>0){ctx.fillStyle='rgba(255,255,255,.55)';ctx.font='600 14px system-ui';ctx.fillText(tr('Siguen las novedades de las fases anteriores','Everything from earlier phases stays'),CW/2,CH/2+4)}
+  drawProgress(CH/2+30);
+  if(performance.now()-phT0>900){ctx.globalAlpha=.75+.25*Math.sin(tNow*5);ctx.fillStyle='#7dffb0';ctx.font='900 22px system-ui';ctx.fillText('▶ '+TAP+(MOBILE?'':tr(' o pulsa ESPACIO',' or press SPACE'))+tr(' para seguir',' to continue'),CW/2,CH/2+100);ctx.globalAlpha=1}}
+function buildIntro(){const S=LANG==='en'?SAY_EN:SAY;const gs=G.lv.goals.map(x=>S[x.k](x));const last=gs.pop();return (lvl===M.LEVELS.length-1?tr('Último nivel. ','Last level. '):'')+tr('Nivel ','Level ')+(lvl+1)+'. '+(gs.length?gs.join(', ')+tr(' y ',' and ')+last:last)+'.'}
+function sayGoal(){if(!G)return;spoke=lvl;if(!introTxt)introTxt=buildIntro();
+  const tok=++voiceTok,t0=performance.now();const done=()=>{if(tok===voiceTok)ready=true};
+  const u=sayLine(introTxt,phase==='intro'?done:null);
+  if(phase!=='intro')return;
+  if(!u){setTimeout(done,1200);return}
+  // por si el navegador no avisa al terminar: se comprueba si sigue hablando (máximo 30 s)
+  const chk=()=>{if(tok!==voiceTok||ready)return;let busy=true;try{busy=talking||speechSynthesis.speaking||speechSynthesis.pending}catch(e){busy=talking}if(!busy||performance.now()-t0>30000)ready=true;else setTimeout(chk,400)};
+  setTimeout(chk,1800)}
+let lastPush=0,idleAt=0,halfSaid=false;
+function speaking(){if(talking)return true;try{return 'speechSynthesis' in window&&speechSynthesis.speaking}catch(e){return false}}
+function winLine(){const r=Math.random();if(timeLeft<=5&&r<.75)return pick(FR.winClose);if(timeLeft>G.lv.time*.5&&r<.7)return pick(FR.winFast);return pick(FR.win)}
+function loseLine(pb){const r=Math.random(),p=progress();if(pb&&r<.7)return pick(FR.pb);if(p>=.66&&r<.7)return pick(FR.loseClose);if(p<.34&&r<.7)return pick(FR.loseFar);return pick(FR.lose)}
+let dryN=0;
+function quip(a,prob){if(!speaking()&&Math.random()<prob)sayLine(pick(a))}
+function progress(){const gs=G.lv.goals;return gs.reduce((s,g)=>s+Math.min(1,M.goalVal(G,g)/g.n),0)/gs.length}
+function hush(){talkRun++;talking=false;try{AUD.pause()}catch(e){}try{if('speechSynthesis' in window)speechSynthesis.cancel()}catch(e){}}
+function hushAll(){hush();try{if(curClip)curClip.pause()}catch(e){}}
+const NOTE={L:330,R:392,T:440,B:294,TL:494,TR:523,BL:262,BR:587};
+const SFX={
+  push:s=>{noise(.08,.25,900);tone(NOTE[s]||400,.09,'triangle',.08,(NOTE[s]||400)*1.5)},
+  land:()=>tone(180,.07,'sine',.12,110,.07),
+  shove:()=>{noise(.14,.3,500);tone(140,.16,'square',.04,90)},
+  eject:()=>{tone(700,.16,'sine',.09,1400,.05);noise(.06,.15,3000,.05)},
+  line:n=>{const base=n>1?[523,659,784,1046,1318,1568]:[523,659,784,1046];base.forEach((f,i)=>tone(f,.2,'triangle',.1,null,.08+i*.07));noise(.3,.2,4000,.08)},
+  alarm:k=>{const v=.05+k*.035;for(let i=0;i<2;i++){tone(620,.22,'sawtooth',v,980,i*.25);tone(980,.22,'square',v*.5,620,i*.25+.12)}},
+  win:()=>[523,659,784,1046,1318].forEach((f,i)=>tone(f,.25,'triangle',.11,null,i*.1)),
+  lose:()=>[392,330,262,196].forEach((f,i)=>tone(f,.3,'sawtooth',.06,null,i*.16)),
+};
+// ---------- disposición ----------
+function resize(){DPR=Math.min(devicePixelRatio||1,2);CW=innerWidth;CH=innerHeight;cv.width=CW*DPR;cv.height=CH*DPR;U=Math.max(.6,Math.min(MOBILE?1.1:1.5,CH/470,CW/860));padX=MOBILE&&CW>CH?Math.min(34,CW*.035):0;
+  // pantalla de juego CUADRADA: los carriles de los 4 lados se ven igual
+  SQ=Math.min(CW,CH);SQX=(CW-SQ)/2;SQY=(CH-SQ)/2;
+  R=SQ*(MOBILE?.28:.265);cs=R*2/(G?G.n:3)/1.5;cx=CW/2;cy=CH/2}
+let SQ=0,SQX=0,SQY=0;
+addEventListener('resize',resize);
+document.getElementById('anyway').onclick=()=>document.getElementById('rot').classList.remove('show');
+function cellPos(r,c){const n=G.n;return [cx+(c-(n-1)/2)*cs,cy+(r-(n-1)/2)*cs,1]}
+function lanePos(side,i,k){ // cuanto más lejos, MÁS grande
+  const n=G.n,off=(i-(n-1)/2)*cs;
+  const out=side==='L'||side==='T'?-1:1,horiz=side==='L'||side==='R';
+  const base=cs*.95;
+  let d=R+base*.1,s=.8;for(let j=0;j<k;j++){d+=base*s*.98;s*=1.2}
+  d+=base*s*.5;
+  if(side.length===2){const ux=side[1]==='L'?-1:1,uy=side[0]==='T'?-1:1;const dd=d+base*.1;return [cx+ux*dd*.7071,cy+uy*dd*.7071,s*.95*base/cs]}
+  const spread=off*s/.8; // el abanico se abre al mismo ritmo que crecen las fichas
+  return horiz?[cx+out*d,cy+spread,s*.95*base/cs]:[cx+spread,cy+out*d,s*.95*base/cs];
+}
+function target(){
+  const T=new Map();
+  for(let r=0;r<G.n;r++)for(let c=0;c<G.n;c++){const t=G.board[r][c];if(t)T.set(t.id,{t:t,p:cellPos(r,c),z:-1})}
+  for(const s of M.SIDES)for(let r=0;r<G.lanes[s].length;r++)G.lanes[s][r].forEach((t,k)=>{if(k<6)T.set(t.id,{t:t,p:lanePos(s,r,k),z:k,side:s})});
+  return T;
+}
+function shade(hex){const n=parseInt(hex.slice(1),16);const f=v=>Math.round(v*.62);return `rgb(${f(n>>16)},${f(n>>8&255)},${f(n&255)})`}
+function symbol(t,q){ctx.beginPath();
+  if(t===0)ctx.arc(0,0,q,0,7);else if(t===1){ctx.moveTo(0,-q*1.1);ctx.lineTo(q*1.1,q*.8);ctx.lineTo(-q*1.1,q*.8);ctx.closePath()}else if(t===2)ctx.rect(-q*.85,-q*.85,q*1.7,q*1.7);else if(t===3){ctx.moveTo(0,-q*1.2);ctx.lineTo(q,0);ctx.lineTo(0,q*1.2);ctx.lineTo(-q,0);ctx.closePath()}else{for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rr=i%2?q*.45:q*1.15;ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}ctx.closePath()}
+  ctx.fill()}
+function shadeDark(hex,k){const n=parseInt(hex.slice(1),16);const f=v=>Math.round(v*(k||.42));return `rgb(${f(n>>16)},${f(n>>8&255)},${f(n&255)})`}
+function spawnBurst(x,y,col,n,spd){
+  for(let i=0;i<n;i++){
+    const a=Math.random()*Math.PI*2,v=(spd||120)*(.45+Math.random()*.85);
+    sparks.push({x:x,y:y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,r:2.5+Math.random()*4,col:col,a:1,life:.45+Math.random()*.35});
+  }
+}
+function spawnWave(x,y,col,maxR){waves.push({x:x,y:y,col:col,r:cs*.35,maxR:maxR||R*.9,a:.9})}
+function drawBackdrop(){
+  const bg=ctx.createRadialGradient(CW/2,CH*.48,20,CW/2,CH*.48,Math.max(CW,CH)*.8);
+  bg.addColorStop(0,'#2b2050');
+  bg.addColorStop(.52,'#1b1430');
+  bg.addColorStop(1,'#0d081c');
+  ctx.fillStyle=bg;
+  ctx.fillRect(0,0,CW,CH);
+  for(const b of bokeh){
+    const bx=b.x*CW,by=b.y*CH+Math.sin(tNow*.9+b.ph)*8;
+    ctx.save();ctx.globalAlpha=b.a;ctx.fillStyle=b.col;
+    ctx.beginPath();ctx.arc(bx,by,b.r,0,7);ctx.fill();ctx.restore();
+  }
+}
+function drawHowTo(){
+  ctx.save();
+  ctx.fillStyle='rgba(8,4,20,.82)';ctx.fillRect(0,0,CW,CH);
+  const mw=Math.min(540,CW-40),mh=Math.min(340,CH-40),mx=CW/2-mw/2,my=CH/2-mh/2;
+  ctx.fillStyle='rgba(28,19,56,.96)';ctx.strokeStyle='rgba(255,255,255,.22)';ctx.lineWidth=1.5;
+  ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=32;
+  ctx.beginPath();ctx.roundRect(mx,my,mw,mh,22);ctx.fill();ctx.stroke();
+  ctx.shadowBlur=0;
+  ctx.textAlign='center';ctx.fillStyle='#ffd23f';ctx.font='900 24px system-ui';
+  ctx.fillText(tr('📖  Cómo jugar','📖  How to play'),CW/2,my+38);
+  const rows=LANG==='en'?[
+    ['👉','Click any lane to push its front tile into the board.'],
+    ['↩️','If the row is full, the far tile pops out the opposite side.'],
+    ['✨','Match 3+ in a row, diagonals, 2x2 squares or L/T shapes.'],
+    ['⭐','White 4-colour wildcard matches any colour; pulsing bomb clears row & col.'],
+    ['📦','Tray-linked tiles slide in two at a time in one push.'],
+    ['⏱️','4 phases, 18 levels. Beat each goal before the clock hits zero!']
+  ]:[
+    ['👉','Haz clic en un carril para empujar su ficha dentro del tablero.'],
+    ['↩️','Si la línea está llena, la ficha del fondo sale por el otro lado.'],
+    ['✨','Haz líneas de 3+, diagonales, cuadrados 2x2 o formas L/T.'],
+    ['⭐','El comodín vale por cualquier color; la bomba borra fila y columna.'],
+    ['📦','Las fichas en bandeja entran de dos en dos de un solo empujón.'],
+    ['⏱️','¡Supera los 18 niveles antes de que la alarma roja llegue a cero!']
+  ];
+  ctx.textAlign='left';ctx.font='600 14px system-ui';
+  rows.forEach((r,i)=>{
+    const yy=my+78+i*34;
+    ctx.fillStyle='rgba(255,255,255,.06)';
+    ctx.beginPath();ctx.roundRect(mx+22,yy-18,mw-44,28,10);ctx.fill();
+    ctx.fillStyle='#fff';ctx.fillText(r[0]+'   '+r[1],mx+34,yy);
+  });
+  btn('hclose',CW/2-80,my+mh-56,160,40,tr('¡Entendido!','Got it!'),'#7dffb0','#0f1b16',16,{r:14});
+  ctx.restore();
+}
+function tileDraw(t,x,y,s,alpha,rot){
+  const h=cs*.43*s,r=h*.32,lip=Math.max(2,h*.14);
+  ctx.save();ctx.globalAlpha=alpha==null?1:alpha;ctx.translate(x,y);if(rot)ctx.rotate(rot);
+
+  // Sombra de contacto realista
+  ctx.fillStyle='rgba(0,0,0,.38)';
+  ctx.beginPath();ctx.roundRect(-h*.98,-h+lip*1.55,1.96*h,2*h,r);ctx.fill();
+
+  // Bomba: aura energética pulsante
+  if(t.b){
+    const pulse=.5+.5*Math.sin(tNow*8);
+    ctx.shadowColor=COL[t.t];
+    ctx.shadowBlur=h*(.75+.6*pulse);
+  }
+
+  // Bisel inferior 3D (grosor)
+  ctx.fillStyle=t.j?'#8e94b8':(t.b?'#1a1026':shadeDark(COL[t.t],.44));
+  ctx.beginPath();ctx.roundRect(-h,-h+lip,2*h,2*h,r);ctx.fill();
+  ctx.shadowBlur=0;
+
+  // Cuerpo principal
+  if(t.j){
+    const jg=ctx.createLinearGradient(-h,-h,h,h);
+    jg.addColorStop(0,'#ffffff');jg.addColorStop(.5,'#eef0ff');jg.addColorStop(1,'#c5caea');
+    ctx.fillStyle=jg;
+  }else{
+    const g=ctx.createLinearGradient(0,-h,0,h);
+    g.addColorStop(0,'#ffffff');g.addColorStop(.14,COL[t.t]);g.addColorStop(.82,COL[t.t]);g.addColorStop(1,shade(COL[t.t]));
+    ctx.fillStyle=g;
+  }
+  ctx.beginPath();ctx.roundRect(-h,-h,2*h,2*h,r);ctx.fill();
+
+  // Borde fino interior
+  ctx.strokeStyle=t.j?'rgba(255,255,255,.9)':'rgba(255,255,255,.28)';
+  ctx.lineWidth=Math.max(1,h*.06);
+  ctx.beginPath();ctx.roundRect(-h+1,-h+1,2*h-2,2*h-2,r*.92);ctx.stroke();
+
+  // Brillo especular superior (glossy)
+  ctx.fillStyle='rgba(255,255,255,.28)';
+  ctx.beginPath();ctx.roundRect(-h*.84,-h*.86,1.68*h,h*.62,r*.65);ctx.fill();
+
+  // Contenido: Comodín / Bomba / Símbolo
+  if(t.j){
+    ctx.save();
+    ctx.rotate(tNow*1.6);
+    const jStroke=ctx.createLinearGradient(-h,0,h,0);
+    jStroke.addColorStop(0,COL[0]);jStroke.addColorStop(.33,COL[1]);jStroke.addColorStop(.66,COL[2]);jStroke.addColorStop(1,COL[4]);
+    ctx.strokeStyle=jStroke;ctx.lineWidth=Math.max(1.5,h*.11);
+    ctx.beginPath();ctx.arc(0,0,h*.72,0,7);ctx.stroke();
+    ctx.restore();
+    const q=h*.32,gp=h*.09;
+    [0,1,2,3].forEach(i=>{
+      const dx=i%2?gp:-q-gp,dy=i>1?gp:-q-gp;
+      ctx.fillStyle=COL[i];
+      ctx.beginPath();ctx.roundRect(dx,dy,q,q,q*.32);ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,.55)';
+      ctx.beginPath();ctx.roundRect(dx+q*.14,dy+q*.14,q*.72,q*.26,q*.14);ctx.fill();
+    });
+  }else{
+    ctx.save();ctx.translate(0,Math.max(1,h*.05));ctx.fillStyle='rgba(0,0,0,.22)';symbol(t.t,h*.42);ctx.restore();
+    ctx.fillStyle='rgba(255,255,255,.95)';symbol(t.t,h*.42);
+  }
+
+  // Bomba: anillo pulsante
+  if(t.b){
+    const pulse=.5+.5*Math.sin(tNow*8);
+    ctx.strokeStyle=`rgba(255,255,255,${.65+.35*pulse})`;
+    ctx.lineWidth=Math.max(1.8,h*.12);
+    ctx.beginPath();ctx.roundRect(-h*.72,-h*.72,1.44*h,1.44*h,r*.65);ctx.stroke();
+    ctx.fillStyle=`rgba(255,210,63,${.55+.45*pulse})`;
+    ctx.beginPath();ctx.arc(0,-h*.72,Math.max(2,h*.12),0,7);ctx.fill();
+  }
+  ctx.restore();
+}
+function onlyText(o){const N=tr({L:'izquierda',R:'derecha',T:'arriba',B:'abajo'},{L:'left',R:'right',T:'top',B:'bottom'});const parts=o.filter(x=>N[x]).map(x=>N[x]);if(o.some(x=>x.length===2))parts.push(tr('esquinas','corners'));return parts.join(', ')}
+function goalLabel(g){if(LANG==='en')return goalLabelEN(g);
+  if(g.k==='any')return `${g.n} líneas`;
+  if(g.k==='streak')return `racha de ${g.n} empujones seguidos borrando`;
+  if(g.k==='burst')return `borrar ${g.n} fichas de un solo empujón`;
+  if(g.k==='rainbow')return `líneas de ${g.n} colores distintos`;
+  if(g.k==='len')return `${g.n===1?'1 línea':g.n+' líneas'} de ${g.L} o más`;
+  if(g.k==='shape')return `${g.n===1?'1 forma':g.n+' formas'} en ${SHN[g.s]}`;
+  if(g.k==='col')return `${g.n} líneas ${CNAME[g.t]}`;
+  if(g.k==='diag')return `${g.n} en diagonal`;
+  if(g.k==='multi')return `${g.n} dobles (2 a la vez)`;
+  if(g.k==='long')return `${g.n} de 4 o más`;
+  if(g.k==='square')return g.n>1?`${g.n} cuadrados 2x2 de un color`:'1 cuadrado 2x2 de un color';
+  if(g.k==='corners')return 'las 4 esquinas iguales';
+  if(g.k==='empty')return g.n>1?`dejar el tablero vacío ${g.n} veces`:'dejar el tablero vacío';
+  if(g.k==='full')return 'llenar el tablero sin ninguna línea';
+  if(g.k==='eject')return `echar fuera ${g.n} fichas ${g.t!=null?CNAME[g.t]:''}`.trim();
+  return '';
+}
+function goalLabelEN(g){const n=g.n,p=(a,b)=>n===1?a:b;
+  switch(g.k){case 'any':return `${n} lines`;case 'streak':return `streak of ${n} clearing pushes in a row`;case 'burst':return `clear ${n} tiles in one push`;case 'rainbow':return `lines in ${n} different colours`;
+  case 'len':return `${p('1 line',n+' lines')} of ${g.L} or more`;case 'shape':return `${n} ${SHN[g.s]}-shape${p('','s')}`;case 'col':return `${n} ${CNAME[g.t]} lines`;case 'diag':return `${n} diagonal`;
+  case 'multi':return `${n} doubles (2 at once)`;case 'long':return `${n} of 4 or more`;case 'square':return `${n} 2x2 square${p('','s')} of one colour`;case 'corners':return 'all 4 corners the same';
+  case 'empty':return 'empty the board';case 'full':return 'fill the board without any line';case 'eject':return `push out ${n} tiles`}return ''}
+// ---------- dibujo ----------
+function render(dt){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  for(const b of bokeh){
+    b.x+=b.vx*dt;b.y+=b.vy*dt;
+    if(b.y<-.12){b.y=1.12;b.x=Math.random()}
+    if(b.x<-.12)b.x=1.12;
+    if(b.x>1.12)b.x=-.12;
+  }
+  boardGlow=Math.max(0,boardGlow-dt*2.4);
+  drawBackdrop();
+  if(!G)return;
+  ctx.save();if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  if(phase!=='title'){ctx.beginPath();ctx.roundRect(SQX,SQY,SQ,SQ,22);ctx.clip();
+    // Carriles radiales con degradado
+    for(const sd of M.SIDES)for(let r=0;r<G.lanes[sd].length;r++){
+      const p0=lanePos(sd,r,0),p1=lanePos(sd,r,5);
+      const lg=ctx.createLinearGradient(p0[0],p0[1],p1[0],p1[1]);
+      const ok=M.allowed(G,sd);
+      lg.addColorStop(0,ok?'rgba(140,120,255,.14)':'rgba(255,255,255,.02)');
+      lg.addColorStop(1,ok?'rgba(255,255,255,.03)':'rgba(255,255,255,.01)');
+      ctx.strokeStyle=lg;ctx.lineWidth=cs*.94*p0[2];ctx.lineCap='round';
+      ctx.beginPath();ctx.moveTo(p0[0],p0[1]);ctx.lineTo(p1[0],p1[1]);ctx.stroke();
+    }
+
+    // Tablero circular tipo cabina arcade de lujo
+    const urgentBoard=phase==='play'&&timeLeft<=10;
+    const glowCol=urgentBoard?'#ff3355':(boardGlow>0?boardGlowCol:'#6c5cff');
+    const glowAlpha=urgentBoard?(.35+.35*Math.sin(tNow*10)):(.16+boardGlow*.45);
+    ctx.save();
+    ctx.shadowColor=glowCol;ctx.shadowBlur=32+boardGlow*38;
+    const rim=ctx.createLinearGradient(cx-R,cy-R,cx+R,cy+R);
+    rim.addColorStop(0,'#6e5aa8');rim.addColorStop(.5,'#2f2454');rim.addColorStop(1,'#53418c');
+    ctx.fillStyle=rim;
+    ctx.beginPath();ctx.arc(cx,cy,R+11,0,7);ctx.fill();
+    ctx.restore();
+
+    const bFill=ctx.createRadialGradient(cx,cy-R*.18,R*.1,cx,cy,R);
+    bFill.addColorStop(0,'#372a5c');bFill.addColorStop(.72,'#241a42');bFill.addColorStop(1,'#18102e');
+    ctx.fillStyle=bFill;ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.fill();
+
+    ctx.lineWidth=urgentBoard?6:4;
+    ctx.strokeStyle=urgentBoard?`rgba(255,60,90,${glowAlpha+.25})`:`rgba(145,125,255,${glowAlpha+.22})`;
+    ctx.beginPath();ctx.arc(cx,cy,R+1,0,7);ctx.stroke();
+    ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,255,255,.16)';
+    ctx.beginPath();ctx.arc(cx,cy,R+10,0,7);ctx.stroke();
+
+    // Casillas hundidas
+    for(let r=0;r<G.n;r++)for(let c=0;c<G.n;c++){
+      const [x,y]=cellPos(r,c),w=cs*.92,hh=w/2,rad=cs*.16;
+      ctx.fillStyle='rgba(10,6,22,.42)';
+      ctx.beginPath();ctx.roundRect(x-hh,y-hh,w,w,rad);ctx.fill();
+      ctx.strokeStyle='rgba(255,255,255,.08)';ctx.lineWidth=1.2;
+      ctx.beginPath();ctx.roundRect(x-hh,y-hh,w,w,rad);ctx.stroke();
+      ctx.fillStyle='rgba(255,255,255,.03)';
+      ctx.beginPath();ctx.roundRect(x-hh+2,y+hh*.15,w-4,hh*.75,rad*.6);ctx.fill();
+    }
+
+    const T=target();
+    for(const [id] of vis)if(!T.has(id))vis.delete(id);
+    const list=[];
+    for(const [id,tg] of T){let v=vis.get(id);if(!v){v={x:tg.p[0],y:tg.p[1],s:tg.p[2]};vis.set(id,v)}
+      const k=Math.min(1,dt*16);v.x+=(tg.p[0]-v.x)*k;v.y+=(tg.p[1]-v.y)*k;v.s+=(tg.p[2]-v.s)*k;list.push({t:tg.t,v:v,z:tg.z,side:tg.side})}
+    list.sort((a,b)=>b.z-a.z);
+
+    // Bandejas de cristal para fichas enganchadas
+    for(const sd of M.SIDES)for(let r=0;r<G.lanes[sd].length;r++){const ln=G.lanes[sd][r];for(let k=0;k<5;k++){if(!ln[k]||!ln[k].glue||!ln[k+1])continue;const a=vis.get(ln[k].id),b=vis.get(ln[k+1].id);if(!a||!b)continue;
+      const mx=(a.x+b.x)/2,my=(a.y+b.y)/2,ang=Math.atan2(b.y-a.y,b.x-a.x),d=Math.hypot(b.x-a.x,b.y-a.y),hm=cs*.43*Math.max(a.s,b.s)*1.2;
+      ctx.save();ctx.globalAlpha=M.allowed(G,sd)?Math.max(.65,1-k*.07):.18;ctx.translate(mx,my);ctx.rotate(ang);
+      ctx.fillStyle='rgba(195,235,255,.18)';ctx.strokeStyle='rgba(255,255,255,.82)';ctx.lineWidth=Math.max(1.8,hm*.08);
+      ctx.shadowColor='#7dd8ff';ctx.shadowBlur=10;
+      ctx.beginPath();ctx.roundRect(-d/2-hm,-hm,d+2*hm,2*hm,hm*.44);ctx.fill();ctx.stroke();ctx.restore()}}
+
+    for(const it of list)tileDraw(it.t,it.v.x,it.v.y,it.v.s,it.z>=0?(jam>0||!M.allowed(G,it.side)?.18:Math.max(.55,1-it.z*.08)):1);
+    if(jam>0){ctx.fillStyle='#ff8a3d';ctx.font='900 16px system-ui';ctx.textAlign='center';ctx.fillText('ATASCO '+jam.toFixed(1)+' s',cx,cy+R+24)}
+
+    // Ondas expansivas
+    for(let i=waves.length-1;i>=0;i--){
+      const w=waves[i];w.r+=dt*(w.maxR*2.4);w.a-=dt*1.9;
+      if(w.a<=0){waves.splice(i,1);continue}
+      ctx.save();ctx.globalAlpha=w.a;ctx.strokeStyle=w.col;ctx.lineWidth=Math.max(1,w.a*8);
+      ctx.beginPath();ctx.arc(w.x,w.y,w.r,0,7);ctx.stroke();ctx.restore();
+    }
+    // Fichas desvaneciéndose
+    for(let i=fx.length-1;i>=0;i--){const f=fx[i];f.a+=dt*3;if(f.a>=1){fx.splice(i,1);continue}tileDraw(f.t,f.x,f.y,1+f.a*.75,1-f.a)}
+    // Partículas de explosión
+    for(let i=sparks.length-1;i>=0;i--){
+      const sp=sparks[i];sp.life-=dt;if(sp.life<=0){sparks.splice(i,1);continue}
+      sp.x+=sp.vx*dt;sp.y+=sp.vy*dt;sp.vx*=.94;sp.vy*=.94;
+      ctx.save();ctx.globalAlpha=Math.min(1,sp.life*2.2);ctx.fillStyle=sp.col;
+      ctx.beginPath();ctx.arc(sp.x,sp.y,sp.r*Math.min(1,sp.life*2.5),0,7);ctx.fill();ctx.restore();
+    }
+    // Textos flotantes con rebote elástico
+    while(floats.length>3)floats.shift();
+    for(let i=floats.length-1;i>=0;i--){
+      const f=floats[i];f.a+=dt;if(f.a>1.2){floats.splice(i,1);continue}
+      const pop=f.a<.16?(.65+.5*(f.a/.16)):(f.a<.28?(1.15-.15*((f.a-.16)/.12)):1);
+      ctx.save();ctx.globalAlpha=1-Math.max(0,f.a-.8)/.4;
+      const yy=cy+10-f.a*34+(i-1)*46;
+      ctx.translate(cx,yy);ctx.scale(pop,pop);
+      ctx.fillStyle=f.c||'#fff';ctx.font='900 '+(f.s||30)+'px system-ui';ctx.textAlign='center';
+      ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=12;
+      ctx.lineWidth=6;ctx.strokeStyle='#1b1430';ctx.lineJoin='round';
+      ctx.strokeText(f.text,0,0);ctx.fillText(f.text,0,0);ctx.restore();
+    }
+  }
+  ctx.restore();
+  // marco del área cuadrada de juego
+  if(phase!=='title'&&SQ<Math.max(CW,CH)-4){ctx.save();ctx.fillStyle='rgba(8,4,20,.55)';ctx.beginPath();ctx.rect(0,0,CW,CH);ctx.roundRect(SQX,SQY,SQ,SQ,22);ctx.fill('evenodd');
+    ctx.strokeStyle='rgba(145,125,255,.35)';ctx.lineWidth=2;ctx.shadowColor='#6c5cff';ctx.shadowBlur=18;ctx.beginPath();ctx.roundRect(SQX,SQY,SQ,SQ,22);ctx.stroke();ctx.restore()}
+
+  // Alarma de últimos 10 segundos
+  if(phase==='play'&&timeLeft<=10){
+    const k=1-timeLeft/10;const pulse=.5+.5*Math.sin(tNow*9);
+    const vg=ctx.createRadialGradient(cx,cy,Math.min(CW,CH)*.28,cx,cy,Math.max(CW,CH)*.78);
+    vg.addColorStop(0,'rgba(255,0,30,0)');vg.addColorStop(1,`rgba(255,0,35,${(.36+.52*k)*pulse})`);
+    ctx.fillStyle=vg;ctx.fillRect(0,0,CW,CH);
+    ctx.save();ctx.translate(cx,-20);ctx.rotate(tNow*4.2);ctx.globalCompositeOperation='lighter';
+    for(const a of[0,Math.PI]){const g=ctx.createLinearGradient(0,0,Math.cos(a)*CW,Math.sin(a)*CW);g.addColorStop(0,`rgba(255,40,60,${.2+.26*k})`);g.addColorStop(1,'rgba(255,40,60,0)');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,CW*1.3,a-.24,a+.24);ctx.closePath();ctx.fill()}
+    ctx.restore();
+  }
+
+  // Hover carril + flecha luminosa
+  if(hover&&phase==='play'&&M.allowed(G,hover.side)){
+    const p=lanePos(hover.side,hover.r,0),sz=cs*p[2];
+    ctx.save();
+    ctx.shadowColor='#7dffb0';ctx.shadowBlur=16;
+    ctx.strokeStyle='rgba(255,255,255,.92)';ctx.lineWidth=3;
+    ctx.beginPath();ctx.roundRect(p[0]-sz*.52,p[1]-sz*.52,sz*1.04,sz*1.04,sz*.2);ctx.stroke();
+    const ang=Math.atan2(cy-p[1],cx-p[0]);
+    const bob=Math.sin(tNow*10)*4;
+    ctx.translate(p[0]+Math.cos(ang)*(sz*.62+bob),p[1]+Math.sin(ang)*(sz*.62+bob));
+    ctx.rotate(ang);
+    ctx.fillStyle='#7dffb0';
+    ctx.beginPath();ctx.moveTo(8,0);ctx.lineTo(-6,-7);ctx.lineTo(-6,7);ctx.closePath();ctx.fill();
+    ctx.restore();
+  }
+  drawHUD(dt);
+}
+function drawHUD0(){
+  const goals=G.lv.goals;
+  ctx.font='700 14px system-ui';
+  const w=Math.max(236,...goals.map(g=>ctx.measureText(goalLabel(g)).width+84));
+  // Panel de objetivos glassmorphism
+  ctx.save();
+  ctx.fillStyle='rgba(20,12,42,.72)';ctx.strokeStyle='rgba(255,255,255,.16)';ctx.lineWidth=1.5;
+  ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=18;
+  ctx.beginPath();ctx.roundRect(8,8,w,36+goals.length*22,16);ctx.fill();ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle='#fff';ctx.font='800 15px system-ui';ctx.textAlign='left';ctx.fillText(tr('Nivel ','Level ')+(lvl+1)+'  ·  '+G.n+'x'+G.n,18,28);ctx.textAlign='right';ctx.fillStyle='#ffd23f';ctx.font='900 '+(15+scoreBump*6)+'px system-ui';ctx.fillText(fmt(score),w-4,28);ctx.textAlign='left';
+  goals.forEach((g,i)=>{const v=M.goalVal(G,g),ok=v>=g.n,y=50+i*22;
+    if(g.k==='col'||(g.k==='eject'&&g.t!=null)){ctx.save();ctx.translate(25,y-5);ctx.fillStyle=COL[g.t];ctx.beginPath();ctx.roundRect(-8,-8,16,16,4);ctx.fill();ctx.fillStyle='rgba(255,255,255,.9)';symbol(g.t,3.4);ctx.restore()}
+    else{ctx.fillStyle='#ffd23f';ctx.font='800 14px system-ui';ctx.fillText(g.k==='streak'?'🔥':g.k==='burst'?'✸':g.k==='rainbow'?'◐':g.k==='len'?g.L+'+':g.k==='shape'?({L:'L',T:'T',cross:'+',rect:'▭'}[g.s]):{diag:'⤡',multi:'×2',long:'4+',square:'▦',corners:'⌜⌟',empty:'○',full:'▣',eject:'⇥'}[g.k]||'≡',18,y)}
+    ctx.fillStyle=ok?'#7dffb0':'#fff';ctx.font='700 14px system-ui';ctx.fillText(goalLabel(g),44,y);
+    ctx.textAlign='right';ctx.fillStyle=ok?'#7dffb0':'#ffd23f';ctx.font='900 14px system-ui';ctx.fillText(ok?'✓':Math.min(v,g.n)+'/'+g.n,w-4,y);ctx.textAlign='left'});
+  // Reloj glassmorphism
+  const sec=Math.ceil(timeLeft),urgent=sec<=10&&phase==='play';
+  ctx.save();
+  ctx.fillStyle='rgba(20,12,42,.72)';ctx.strokeStyle=urgent?'rgba(255,77,109,.55)':'rgba(255,255,255,.16)';ctx.lineWidth=1.5;
+  ctx.shadowColor=urgent?'rgba(255,40,70,.35)':'rgba(0,0,0,.45)';ctx.shadowBlur=18;
+  ctx.beginPath();ctx.roundRect(CW-154,8,146,108,16);ctx.fill();ctx.stroke();
+  ctx.restore();
+  ctx.textAlign='right';ctx.font='900 '+(urgent?38+6*Math.abs(Math.sin(tNow*9)):34)+'px system-ui';ctx.fillStyle=urgent?'#ff4d6d':'#fff';ctx.fillText('0:'+String(Math.max(0,sec)).padStart(2,'0'),CW-18,44);
+  const fr=Math.max(0,timeLeft/G.lv.time);
+  ctx.fillStyle='rgba(255,255,255,.14)';ctx.beginPath();ctx.roundRect(CW-132,54,114,7,4);ctx.fill();
+  const tg=ctx.createLinearGradient(CW-132,0,CW-18,0);
+  if(urgent){tg.addColorStop(0,'#ff8a3d');tg.addColorStop(1,'#ff3355')}else{tg.addColorStop(0,'#7dffb0');tg.addColorStop(1,'#2ec4b6')}
+  ctx.fillStyle=tg;ctx.beginPath();ctx.roundRect(CW-132,54,114*fr,7,4);ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.72)';ctx.font='800 13px system-ui';ctx.fillText(GAME_NAME+' · '+VERSION,CW-18,82);ctx.fillStyle='#ffd23f';ctx.fillText(tr('🎙 Repetir reto','🎙 Repeat goal'),CW-18,104);
+  ctx.fillStyle='#fff';ctx.textAlign='left';ctx.globalAlpha=.68;ctx.font='600 14px system-ui';ctx.fillText(tr('⌂ Inicio','⌂ Home'),16,CH-16);ctx.textAlign='right';ctx.fillText((muted?'🔇 ':'🔊 ')+tr('Sonido','Sound'),CW-16,CH-16);ctx.globalAlpha=1;
+
+  if(phase==='phase'){drawPhase()}
+  else if(phase==='intro'||phase==='end'){
+    ctx.textAlign='center';
+    if(phase==='intro'){if(lvl===M.LEVELS.length-1){ctx.fillStyle='#ff4d6d';ctx.font='900 20px system-ui';ctx.globalAlpha=.7+.3*Math.sin(tNow*6);ctx.fillText(tr('⚠ ÚLTIMO NIVEL ⚠','⚠ LAST LEVEL ⚠'),CW/2,CH/2-112);ctx.globalAlpha=1}
+      drawProgress(CH-84);
+      ctx.fillStyle='#fff';ctx.font='900 46px system-ui';ctx.fillText(lvl===0?GAME_NAME:tr('Nivel ','Level ')+(lvl+1),CW/2,CH/2-60);
+      ctx.font='700 18px system-ui';ctx.fillStyle='#ffd23f';ctx.fillText(G.n+'x'+G.n+'  ·  '+G.lv.time+tr(' segundos',' seconds'),CW/2,CH/2-24);
+      ctx.fillStyle='#fff';ctx.font='600 17px system-ui';goals.forEach((g,i)=>ctx.fillText('• '+goalLabel(g)[0].toUpperCase()+goalLabel(g).slice(1),CW/2,CH/2+8+i*24));
+      let extra=0;
+      if(G.lv.only){ctx.fillStyle='#ff8a3d';ctx.fillText(tr('Solo puedes empujar desde: ','You can only push from: ')+onlyText(G.lv.only),CW/2,CH/2+8+goals.length*24);ctx.fillStyle='#fff';extra++}
+      for(const k of newPieces(lvl)){ctx.fillStyle='#7dd8ff';ctx.fillText(PIECE_TXT[k],CW/2,CH/2+8+(goals.length+extra)*24);extra++}
+      ctx.fillStyle='#fff';
+      ctx.globalAlpha=.7;ctx.font='600 14px system-ui';const yy=CH/2+20+(goals.length+extra)*24+16;
+      if(lvl===0){ctx.fillText(TAP+tr(' un carril para meter su ficha. 3 en línea o un cuadrado 2x2 se borran.',' a lane to push its tile in. 3 in a row or a 2x2 square clear.'),CW/2,yy)}
+      ctx.globalAlpha=1;
+      if(ready&&performance.now()-introT0>1000){ctx.globalAlpha=.75+.25*Math.sin(tNow*5);ctx.fillStyle='#7dffb0';ctx.font='900 22px system-ui';ctx.fillText('▶ '+TAP+(MOBILE?'':tr(' o pulsa ESPACIO',' or press SPACE'))+tr(' para empezar',' to start'),CW/2,yy+(lvl===0?34:14));ctx.globalAlpha=1}
+      else{ctx.fillStyle='#ffd23f';ctx.font='800 18px system-ui';ctx.fillText(tr('🎙 Escucha el reto','🎙 Listen to the goal')+'.'.repeat(1+Math.floor(tNow*2)%3),CW/2,yy+(lvl===0?34:14))}
+    }else{
+      ctx.fillStyle=endMsg.win?'#ffd23f':'#ff4d6d';ctx.font='900 '+(endMsg.win?44:56)+'px system-ui';ctx.fillText(endMsg.win?tr('¡Reto superado!','Goal complete!'):'GAME OVER',CW/2,CH/2-20);
+      ctx.fillStyle='#fff';ctx.font='600 18px system-ui';
+      ctx.fillText(endMsg.win?tr(`Te sobraban ${Math.ceil(timeLeft)} s · Bonus +${fmt(lvlBonus)} · Total ${fmt(score)}`,`${Math.ceil(timeLeft)} s to spare · Bonus +${fmt(lvlBonus)} · Total ${fmt(score)}`):tr(`Has llegado al nivel ${lvl+1} con ${fmt(score)} puntos`,`You reached level ${lvl+1} with ${fmt(score)} points`),CW/2,CH/2+20);
+      piBtn=null;if(PI_PAY&&!endMsg.win&&PI_USER&&!testRun){const bw=300,bh=46,bx=CW/2-bw/2,by=CH/2+74;piBtn={x:bx,y:by,w:bw,h:bh};ctx.save();ctx.fillStyle=piPaying?'#6b5a9e':'#8a5cff';ctx.beginPath();if(ctx.roundRect)ctx.roundRect(bx,by,bw,bh,23);else ctx.rect(bx,by,bw,bh);ctx.fill();ctx.fillStyle='#fff';ctx.font='900 18px system-ui';ctx.textAlign='center';ctx.fillText(piPaying?(piMsg||'…'):'▶ Continue level '+(lvl+1)+' · '+PI_PRICE+' π',CW/2,by+bh/2+6);ctx.restore();if(piMsg&&!piPaying){ctx.save();ctx.fillStyle='#ffd23f';ctx.font='700 14px system-ui';ctx.textAlign='center';ctx.fillText(piMsg,CW/2,by+bh+20);ctx.restore()}}
+ctx.globalAlpha=.75;ctx.font='700 16px system-ui';ctx.fillText(endMsg.win&&lvl<M.LEVELS.length-1?TAP+tr(` para el nivel ${lvl+2}`,` for level ${lvl+2}`):(endMsg.win?tr('¡Has superado los 18 niveles! ','You beat all 18 levels! '):'')+TAP+tr(' para continuar',' to continue'),CW/2,CH/2+50);ctx.globalAlpha=1;
+    }
+  }
+}
+function fmt(n){return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,'.')}
+// ---------- récords (tabla clásica, 3 iniciales) ----------
+const HS_KEY='pushy_hs',HS_DEF=[['PSH',20000,18],['CPU',12000,14],['MAM',8000,11],['BOT',6000,9],['ZZZ',4500,7],['LOL',3000,6],['UPS',2000,4],['MEH',1200,3],['NOP',600,2],['???',200,1]];
+function loadHS(){const def=HS_DEF.map(a=>({i:a[0],s:a[1],l:a[2],def:true}));let h=[];try{h=JSON.parse(localStorage.getItem(HS_KEY))||[]}catch(e){}if(!Array.isArray(h))h=[];return h.filter(e=>e&&!e.def&&HS_DEF.every(d=>!(d[0]===e.i&&d[1]===e.s))).concat(def).sort((a,b)=>b.s-a.s).slice(0,10)}
+function saveHS(h){try{localStorage.setItem(HS_KEY,JSON.stringify(h))}catch(e){}}
+let HS=loadHS(),initials=['A','A','A'],slot=0,finalLvl=1,DB=null,dbRows=null,newId=null,hsNote='';
+// Récords permanentes: se guardan en la base de datos del enlace (sobreviven a recargas y a versiones nuevas).
+const cleanI=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9?]/g,'').slice(0,3).padEnd(3,'?');
+function mergeHS(){const def=HS_DEF.map(a=>({i:a[0],s:a[1],l:a[2],def:true}));const real=(dbRows||[]);
+  const all=real.concat(def).sort((a,b)=>b.s-a.s).slice(0,10);HS=all;hiNew=newId?HS.findIndex(e=>e.id===newId):hiNew;
+  const mx=Math.max(0,...real.map(e=>e.l||0));if(mx>best)best=mx}
+(async()=>{try{if(!window.claude||!claude.use)return;const db=await claude.use('db');if(!db)return;DB=db;hsNote=tr('cargando récords…','loading scores…');
+  const tm=setTimeout(()=>{if(hsNote)hsNote=tr('sin conexión: récords de este dispositivo','offline: scores from this device')},10000);
+  db.collection('scores').orderBy('s','desc').limit(10).onSnapshot(snap=>{
+    dbRows=snap.docs.map(d=>{const x=d.data()||{};return {id:d.id,i:cleanI(x.i),s:Math.max(0,+x.s||0),l:Math.max(1,Math.min(18,+x.l||1))}});
+    if(!snap.metadata.fromCache){clearTimeout(tm);hsNote=''}mergeHS();saveHS(HS.filter(e=>!e.def))},
+    e=>{clearTimeout(tm);hsNote=tr('récords no disponibles ahora','scores unavailable right now')});
+}catch(e){}})();
+try{const p=localStorage.getItem('pushy_ini');if(p&&p.length===3)initials=p.split('')}catch(e){}
+// ---- Pi Network: SDK + login con usuario Pi (solo dentro de Pi Browser) ----
+let PI_USER=null,piBtn=null,piPaying=false,piMsg='';const PI_PRICE=0.1,PI_PAY=false; // pagos desactivados: el juego es gratis
+
+function piPost(fn,body){return fetch('/.netlify/functions/'+fn,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error('server '+r.status);return r.json()})}
+function piIncomplete(pay){try{const tx=pay&&pay.transaction&&pay.transaction.txid;if(pay&&pay.identifier&&tx)piPost('pi-complete',{paymentId:pay.identifier,txid:tx}).catch(function(){})}catch(e){}}
+function piContinue(){if(piPaying||!window.Pi||!PI_USER)return;piPaying=true;piMsg='Opening Pi wallet…';const L=lvl;
+  try{Pi.createPayment({amount:PI_PRICE,memo:'Pushy: continue from level '+(L+1),metadata:{game:'pushy',lvl:L+1}},{
+    onReadyForServerApproval:function(id){piMsg='Approving…';piPost('pi-approve',{paymentId:id}).catch(function(e){piPaying=false;piMsg='Payment failed. Try again.'})},
+    onReadyForServerCompletion:function(id,txid){piMsg='Confirming…';piPost('pi-complete',{paymentId:id,txid:txid}).then(function(){piPaying=false;piMsg='';hushAll();start(L)}).catch(function(){piPaying=false;piMsg='Payment not confirmed.'})},
+    onCancel:function(){piPaying=false;piMsg=''},
+    onError:function(){piPaying=false;piMsg='Payment error. Try again.'}})}catch(e){piPaying=false;piMsg='Payment error.'}}
+
+(function(){try{if(!window.Pi)return;const sb=/[?&]sandbox=1/.test(location.search)||/sandbox/.test(location.hostname);
+  Pi.init({version:'2.0',sandbox:sb});
+    Pi.authenticate(PI_PAY?['username','payments']:['username'],piIncomplete).then(function(a){PI_USER=a&&a.user&&a.user.username||null;
+    if(PI_USER){let had=false;try{had=!!localStorage.getItem('pushy_ini')}catch(e){}
+      if(!had){const c=PI_USER.toUpperCase().replace(/[^A-Z0-9]/g,'').padEnd(3,'A').slice(0,3);initials=c.split('')}}}).catch(function(e){});
+}catch(e){}})();
+const ABC='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+function qualifies(){return score>0&&(HS.length<10||score>HS[HS.length-1].s)}
+function openPicker(){picker=true;howTo=false;hush();if(phase==='play'){phase='intro';ready=true}tone(880,.08,'triangle',.08)}
+function endRun(){finalLvl=lvl+1;hushAll();if(testRun){testRun=false;hiNew=-1;phase='scores';return}if(qualifies()){phase='name';slot=0;sayLine(pick(tr(['Récord. Bueno, récord tuyo. Pon tus iniciales, que te vean.','Has entrado en la tabla. El listón estaba bajo, pero has entrado.','Tres letras. Ni más ni menos. Como tu vocabulario.'],['A high score. Well, high for you. Enter your initials so people can see.','You made the table. The bar was low, but you made it.','Three letters. No more, no less. Like your vocabulary.'])))}else{hiNew=-1;phase='scores'}}
+function commitName(){const e={i:initials.join(''),s:score,l:finalLvl};
+  if(DB){try{const ref=DB.collection('scores').doc();newId=ref.id;e.id=newId;ref.set({i:e.i,s:e.s,l:e.l,p:PLATFORM,v:VERSION,d:new Date().toISOString()}).catch(err=>{hsNote=err&&err.code==='quota_exceeded'?tr('tabla llena','table full'):tr('no se pudo guardar el récord','could not save the score')})}catch(_){}}
+  if(dbRows){dbRows=dbRows.filter(x=>x.id!==newId).concat([e]);mergeHS()}else{HS.push(e);HS.sort((a,b)=>b.s-a.s);HS=HS.slice(0,10);hiNew=HS.indexOf(e);saveHS(HS)}try{localStorage.setItem('pushy_ini',initials.join(''))}catch(_){}phase='scores';SFX.win()}
+function cycle(k,d){const i=ABC.indexOf(initials[k]);initials[k]=ABC[(i+d+ABC.length)%ABC.length];tone(500+k*120,.05,'triangle',.06)}
+// botones (en coordenadas de interfaz escalada)
+function btn(id,x,y,w,h,label,bg,fg,fs,opts){
+  opts=opts||{};
+  btns.push({id:id,x:x,y:y,w:w,h:h});
+  const hov=hoverBtn===id;
+  const r=opts.r!=null?opts.r:Math.min(18,h/2);
+  ctx.save();
+  if(hov){
+    ctx.translate(x+w/2,y+h/2);ctx.scale(1.035,1.035);ctx.translate(-(x+w/2),-(y+h/2));
+  }
+  if(opts.glow){ctx.shadowColor=opts.glow;ctx.shadowBlur=hov?28:18}
+  ctx.fillStyle=bg||'#ffd23f';
+  ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();
+  ctx.shadowBlur=0;
+  if(opts.border){
+    ctx.strokeStyle=hov?'rgba(255,255,255,.55)':opts.border;
+    ctx.lineWidth=1.5;ctx.stroke();
+  }
+  ctx.fillStyle=fg||'#1b1430';
+  ctx.font='900 '+(fs||Math.round(h*.44))+'px system-ui';
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(label,x+w/2,y+h/2+1);
+  ctx.textBaseline='alphabetic';
+  ctx.restore();
+}
+function hitBtn(hx,hy){for(let i=btns.length-1;i>=0;i--){const b=btns[i];if(hx>=b.x&&hx<=b.x+b.w&&hy>=b.y&&hy<=b.y+b.h)return b.id}return null}
+function drawTitle(dt){
+  // 1. Fondo radial atmosférico + bokeh
+  const bg=ctx.createRadialGradient(CW/2,CH*.45,20,CW/2,CH*.45,Math.max(CW,CH)*.75);
+  bg.addColorStop(0,'#2e2152');bg.addColorStop(.55,'#1b1430');bg.addColorStop(1,'#0f0a1f');
+  ctx.fillStyle=bg;ctx.fillRect(0,0,CW,CH);
+  for(const b of bokeh){
+    const bx=b.x*CW,by=b.y*CH+Math.sin(tNow*.9+b.ph)*8;
+    ctx.save();ctx.globalAlpha=b.a;ctx.fillStyle=b.col;
+    ctx.beginPath();ctx.arc(bx,by,b.r,0,7);ctx.fill();ctx.restore();
+  }
+
+  // 2. Fichas 3D flotando suavemente en el fondo
+  for(const ft of titleTiles){
+    ft.x+=ft.vx*dt;ft.y+=ft.vy*dt;ft.rot+=ft.vr*dt;
+    if(ft.x<-.15)ft.x=1.15;if(ft.x>1.15)ft.x=-.15;
+    if(ft.y<-.15)ft.y=1.15;if(ft.y>1.15)ft.y=-.15;
+    tileDraw({t:ft.t,j:ft.j,b:ft.b},ft.x*CW,ft.y*CH,ft.s,ft.a,ft.rot);
+  }
+
+  // 3. Tablero circular central translúcido palpitante
+  const pulse=1+Math.sin(tNow*2)*.03;
+  const br=Math.min(CW,CH)*.36*pulse;
+  ctx.save();
+  ctx.translate(CW/2,CH*.46);
+  ctx.strokeStyle='rgba(145,125,255,.16)';ctx.lineWidth=3;
+  ctx.beginPath();ctx.arc(0,0,br,0,7);ctx.stroke();
+  ctx.strokeStyle='rgba(125,255,176,.08)';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.arc(0,0,br*1.16,0,7);ctx.stroke();
+  const grd=ctx.createRadialGradient(0,0,br*.1,0,0,br);
+  grd.addColorStop(0,'rgba(110,90,180,.10)');grd.addColorStop(1,'rgba(27,20,48,0)');
+  ctx.fillStyle=grd;ctx.beginPath();ctx.arc(0,0,br,0,7);ctx.fill();
+  ctx.restore();
+
+  // 4. Título PUSHY en fichas 3D con onda y destello diagonal
+  const L='PUSHY',ts=Math.min(CW/8.4,CH/4.7),gap=ts*1.14;
+  const x0=CW/2-gap*2,yBase=CH*.25;
+  for(let i=0;i<5;i++){
+    const x=x0+i*gap,y=yBase+Math.sin(tNow*3+i*.8)*ts*.09;
+    const rot=Math.sin(tNow*2+i*.7)*.055;
+    ctx.save();ctx.translate(x,y);ctx.rotate(rot);
+    // sombra
+    ctx.fillStyle='rgba(0,0,0,.42)';
+    ctx.beginPath();ctx.roundRect(-ts/2,-ts/2+ts*.11,ts,ts,ts*.22);ctx.fill();
+    // bisel inferior
+    ctx.fillStyle=shadeDark(COL[i],.42);
+    ctx.beginPath();ctx.roundRect(-ts/2,-ts/2+ts*.06,ts,ts,ts*.22);ctx.fill();
+    // cara principal
+    const g=ctx.createLinearGradient(0,-ts/2,0,ts/2);
+    g.addColorStop(0,'#fff');g.addColorStop(.14,COL[i]);g.addColorStop(1,shade(COL[i]));
+    ctx.fillStyle=g;
+    ctx.beginPath();ctx.roundRect(-ts/2,-ts/2,ts,ts,ts*.22);ctx.fill();
+    // destello diagonal animado
+    const sweep=((tNow*0.9+i*0.18)%2.6)-0.8;
+    ctx.save();
+    ctx.beginPath();ctx.roundRect(-ts/2,-ts/2,ts,ts,ts*.22);ctx.clip();
+    ctx.fillStyle='rgba(255,255,255,.28)';
+    ctx.beginPath();
+    ctx.moveTo(sweep*ts-ts*.2,-ts);ctx.lineTo(sweep*ts+ts*.15,-ts);
+    ctx.lineTo(sweep*ts-ts*.35,ts);ctx.lineTo(sweep*ts-ts*.7,ts);
+    ctx.closePath();ctx.fill();
+    ctx.restore();
+    // letra
+    ctx.fillStyle='#fff';ctx.shadowColor='rgba(0,0,0,.35)';ctx.shadowBlur=6;
+    ctx.font='900 '+Math.round(ts*.66)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(L[i],0,ts*.04);ctx.textBaseline='alphabetic';
+    ctx.restore();
+  }
+
+  // Eslogan
+  ctx.textAlign='center';ctx.fillStyle='rgba(255,255,255,.88)';ctx.font='700 16px system-ui';
+  ctx.fillText(tr('Empuja, encaja y aguanta el sarcasmo.','Push, match and put up with the sarcasm.'),CW/2,yBase+ts*.5+28);
+
+  // 5. Botón principal ▶ JUGAR con gradiente verde neón
+  const bw=Math.min(340,CW*.56),by=yBase+ts*.5+48;
+  const playG=ctx.createLinearGradient(CW/2-bw/2,by,CW/2+bw/2,by+58);
+  playG.addColorStop(0,'#7dffb0');playG.addColorStop(1,'#2ec4b6');
+  btn('play',CW/2-bw/2,by,bw,58,tr('▶  JUGAR','▶  PLAY'),playG,'#0f1b16',24,{glow:'rgba(125,255,176,.55)',r:22});
+
+  // 6. Fila de botones glassmorphism
+  const rowY=by+72,g=8,cwBtn=bw;
+  const w1=cwBtn*.36-g/2,w2=cwBtn*.44-g/2,w4=cwBtn*.20-g;
+  const x1=CW/2-cwBtn/2,x2=x1+w1+g,x4=x2+w2+g;
+  const glass='rgba(255,255,255,.10)',bdr='rgba(255,255,255,.22)';
+  btn('scores',x1,rowY,w1,42,tr('🏆 Récords','🏆 Scores'),glass,'#ffd23f',14,{border:bdr,r:14});
+  btn('how',x2,rowY,w2,42,tr('📖 Cómo jugar','📖 How to play'),glass,'#fff',14,{border:bdr,r:14});
+  btn('mute',x4,rowY,w4,42,muted?'🔇':'🔊',glass,'#fff',16,{border:bdr,r:14});
+
+  // 7. Insignia de mejor nivel y récord
+  const badgeText=(best?tr('Mejor nivel: ','Best level: ')+best+'  ·  ':'')+tr('Récord: ','Top score: ')+HS[0].i+' '+fmt(HS[0].s);
+  ctx.font='700 13px system-ui';
+  const tw=ctx.measureText(badgeText).width+32,bh=30,bx=CW/2-tw/2,byB=rowY+58;
+  ctx.save();
+  ctx.fillStyle='rgba(20,12,42,.55)';ctx.strokeStyle='rgba(255,210,63,.35)';ctx.lineWidth=1.2;
+  ctx.beginPath();ctx.roundRect(bx,byB,tw,bh,15);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#ffd23f';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(badgeText,CW/2,byB+bh/2+0.5);ctx.textBaseline='alphabetic';
+  ctx.restore();
+
+  // 8. Barra de controles inferior + versión (esquina superior derecha)
+  ctx.fillStyle='rgba(255,255,255,.55)';ctx.font='600 12px system-ui';ctx.textAlign='center';
+  ctx.fillText(MOBILE?tr('Móvil en horizontal, con los dos pulgares','Phone sideways, both thumbs'):tr('Escritorio: ratón · ESPACIO empieza · R repite el reto · M sonido · ESC inicio','Desktop: mouse · SPACE starts · R repeats the goal · M sound · ESC home'),CW/2,CH-14);ctx.save();ctx.globalAlpha=.5;ctx.font='600 11px system-ui';ctx.textAlign='center';ctx.fillText('© 2026 ROJO. All rights reserved.',CW/2,CH-34);ctx.restore();
+  if(PI_USER){ctx.textAlign='left';ctx.fillText('π @'+PI_USER,14,22)}ctx.textAlign='right';ctx.fillText(GAME_NAME+' '+VERSION+(MOBILE?tr(' · móvil',' · mobile'):tr(' · escritorio',' · desktop')),CW-14,22);
+
+  // 9. Modal "Cómo jugar"
+  if(howTo)drawHowTo();
+}
+function drawName(){
+  ctx.textAlign='center';ctx.fillStyle='#ffd23f';ctx.font='900 38px system-ui';ctx.fillText(tr('¡NUEVO RÉCORD!','NEW HIGH SCORE!'),CW/2,CH*.16);
+  ctx.fillStyle='#fff';ctx.font='700 18px system-ui';ctx.fillText(fmt(score)+tr(' puntos  ·  nivel ',' points  ·  level ')+finalLvl,CW/2,CH*.16+32);
+  ctx.globalAlpha=.7;ctx.font='600 15px system-ui';ctx.fillText(MOBILE?tr('Pon tus 3 iniciales con las flechas','Set your 3 initials with the arrows'):tr('Escribe tus 3 iniciales (o usa las flechas) y pulsa ENTER','Type your 3 initials (or use the arrows) and press ENTER'),CW/2,CH*.16+56);ctx.globalAlpha=1;
+  const bw=Math.min(76,CW*.1),gap=bw*.35,x0=CW/2-(3*bw+2*gap)/2,yL=CH*.56-bw*.15;
+  for(let k=0;k<3;k++){const x=x0+k*(bw+gap);
+    btn('up'+k,x,yL-bw*.55-48,bw,44,'▲','rgba(255,255,255,.14)','#fff',22,{border:'rgba(255,255,255,.22)'});
+    btns.push({id:'slot'+k,x:x,y:yL-bw*.55,w:bw,h:bw*1.1});
+    ctx.fillStyle=k===slot?'#2b2148':'#221a3c';ctx.strokeStyle=k===slot?'#ffd23f':'#4a3a78';ctx.lineWidth=k===slot?4:2;ctx.beginPath();ctx.roundRect(x,yL-bw*.55,bw,bw*1.1,12);ctx.fill();ctx.stroke();
+    ctx.fillStyle=COL[k*2%5];ctx.font='900 '+Math.round(bw*.75)+'px ui-monospace,Menlo,Consolas,monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(initials[k],x+bw/2,yL+2);ctx.textBaseline='alphabetic';
+    btn('dn'+k,x,yL+bw*.55+4,bw,44,'▼','rgba(255,255,255,.14)','#fff',22,{border:'rgba(255,255,255,.22)'})}
+  btn('ok',CW/2-90,yL+bw*.55+62,180,52,'OK','#7dffb0','#0f1b16',22,{glow:'rgba(125,255,176,.4)'});
+}
+function drawScores(){
+  ctx.textAlign='center';ctx.fillStyle='#ffd23f';ctx.font='900 30px ui-monospace,Menlo,Consolas,monospace';ctx.fillText(tr('MEJORES JUGADORES','HIGH SCORES'),CW/2,44);
+  const top=72,rh=Math.min(32,(CH-top-50)/10),w=Math.min(520,CW*.7),x0=CW/2-w/2;
+  ctx.save();
+  ctx.fillStyle='rgba(20,12,42,.65)';ctx.strokeStyle='rgba(255,255,255,.14)';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.roundRect(x0-20,top-24,w+40,rh*10+36,18);ctx.fill();ctx.stroke();
+  ctx.restore();
+  ctx.font='700 13px ui-monospace,Menlo,Consolas,monospace';ctx.fillStyle='rgba(255,255,255,.5)';ctx.textAlign='left';ctx.fillText(tr('POS','RANK'),x0,top-6);ctx.fillText(tr('NOMBRE','NAME'),x0+w*.18,top-6);ctx.textAlign='right';ctx.fillText(tr('PUNTOS','SCORE'),x0+w*.78,top-6);ctx.fillText(tr('NIVEL','LEVEL'),x0+w,top-6);
+  HS.forEach((e,i)=>{const y=top+rh*(i+.75),me=i===hiNew;if(me&&Math.sin(tNow*8)<0)return;
+    ctx.fillStyle=me?'#7dffb0':i===0?'#ffd23f':COL[i%5];ctx.font='900 '+Math.round(rh*.62)+'px ui-monospace,Menlo,Consolas,monospace';
+    ctx.textAlign='left';ctx.fillText(tr(['1º','2º','3º','4º','5º','6º','7º','8º','9º','10º'],['1ST','2ND','3RD','4TH','5TH','6TH','7TH','8TH','9TH','10TH'])[i],x0,y);ctx.fillText(e.i,x0+w*.18,y);ctx.textAlign='right';ctx.fillText(fmt(e.s),x0+w*.78,y);ctx.fillText(String(e.l),x0+w,y)});
+  if(hsNote){ctx.textAlign='center';ctx.fillStyle='rgba(255,255,255,.5)';ctx.font='600 12px system-ui';ctx.fillText(hsNote,CW/2,CH-38)}
+  ctx.textAlign='center';ctx.globalAlpha=.6+.3*Math.sin(tNow*4);ctx.fillStyle='#fff';ctx.font='700 15px system-ui';ctx.fillText(TAP+(MOBILE?'':tr(' o pulsa ESPACIO',' or press SPACE'))+tr(' para volver al inicio',' to go back'),CW/2,CH-16);ctx.globalAlpha=1;
+}
+function drawPicker(){
+  ctx.fillStyle='rgba(10,5,22,.92)';ctx.fillRect(0,0,CW,CH);
+  ctx.textAlign='center';ctx.fillStyle='#ffd23f';ctx.font='900 26px system-ui';ctx.fillText(tr('¿A qué nivel quieres ir?','Which level do you want?'),CW/2,46);
+  ctx.fillStyle='rgba(255,255,255,.6)';ctx.font='600 13px system-ui';ctx.fillText(tr('Modo prueba: esta partida no entra en la tabla de récords','Test mode: this run is not added to the high scores'),CW/2,68);
+  const cols=6,bw=Math.min(90,(CW-80)/cols-10),bh=46,x0=CW/2-(cols*(bw+10)-10)/2;
+  for(let i=0;i<18;i++){
+    const c=i%cols,r=(i/cols)|0,n=M.LEVELS[i].n;
+    btn('lv'+i,x0+c*(bw+10),90+r*(bh+28),bw,bh,String(i+1),['','','','#7dffb0','#ffd23f','#ff8a3d','#ff4d6d'][n],'#1b1430',20,{r:12});
+    ctx.fillStyle='rgba(255,255,255,.5)';ctx.font='600 11px system-ui';ctx.textAlign='center';
+    ctx.fillText(n+'x'+n,x0+c*(bw+10)+bw/2,90+r*(bh+28)+bh+14);
+  }
+  btn('pclose',CW/2-70,90+3*(bh+28)+6,140,40,tr('Cancelar','Cancel'),'rgba(255,255,255,.16)','#fff',16,{border:'rgba(255,255,255,.22)'});
+}
+function drawHUD(dt){
+  btns.length=0;
+  if(phase!=='play'&&phase!=='title'){
+    ctx.fillStyle=phase==='intro'||phase==='end'||phase==='phase'?'rgba(15,8,30,.76)':'rgba(15,8,30,.88)';
+    ctx.fillRect(0,0,CW,CH);
+  }
+  const cw=CW,ch=CH;ctx.save();ctx.translate(padX,0);ctx.scale(U,U);CW=(cw-2*padX)/U;CH=ch/U;
+  try{
+    if(phase==='title')drawTitle(dt||0.016);
+    else if(phase==='name')drawName();
+    else if(phase==='scores')drawScores();
+    else drawHUD0();
+    if(picker){btns.length=0;drawPicker()}
+    else if(testRun&&phase!=='title'&&phase!=='scores'){ctx.textAlign='center';ctx.fillStyle='#ff8a3d';ctx.font='800 12px system-ui';ctx.fillText(tr('MODO PRUEBA','TEST MODE'),CW/2,16)}
+  }finally{CW=cw;CH=ch;ctx.restore()}
+}
+// ---------- entrada ----------
+function laneAt(x,y){
+  const hx=(x-padX)/U,hy=y/U,HW=(CW-2*padX)/U,HH=CH/U;
+  if(hy>HH-44&&hx<140)return 'reset';
+  if(hy>HH-44&&hx>HW-140)return 'mute';
+  if(hy<114&&hy>80&&hx>HW-150)return 'voice';
+  if(Math.hypot(x-cx,y-cy)<R)return null;
+  let bst=null,bd=1e9;
+  for(const sd of M.SIDES){if(!M.allowed(G,sd))continue;for(let i=0;i<G.lanes[sd].length;i++)for(let k=0;k<5;k++){const p=lanePos(sd,i,k);const d=Math.hypot(x-p[0],y-p[1])/p[2];if(d<bd){bd=d;bst={side:sd,r:i}}}}
+  return bst;
+}
+function goFull(){if(!MOBILE)return;try{const d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen;if(f&&!document.fullscreenElement){const p=f.call(d,{navigationUI:'hide'});if(p&&p.then)p.then(()=>{try{screen.orientation.lock('landscape').catch(()=>{})}catch(_){}}).catch(()=>{})}}catch(_){}}
+function newRun(){score=0;hiNew=-1;newId=null;start(0)}
+function menuAction(id){
+  if(id&&id.startsWith('lv')){const l=+id.slice(2);picker=false;howTo=false;unlocked=true;unlockSpeech();hushAll();score=0;hiNew=-1;newId=null;testRun=true;start(l);return}
+  if(id==='pclose'){picker=false;return}
+  if(id==='how'){howTo=true;tone(620,.06,'triangle',.06);return}
+  if(id==='hclose'){howTo=false;tone(520,.06,'triangle',.05);return}
+  if(id==='play'){howTo=false;unlocked=true;unlockSpeech();goFull();testRun=false;newRun();return}
+  if(id==='scores'){howTo=false;hiNew=-1;phase='scores';return}
+  if(id==='lang'){setLang(LANG==='en'?'es':'en');unlocked=true;sayLine(tr('Español.','English.'));return}
+  if(id==='vgen'){setVGen(VGEN==='m'?'f':'m');unlocked=true;sayLine(VGEN==='m'?tr('Voz de chico.','Male voice.'):tr('Voz de chica.','Female voice.'));return}
+  if(id==='vnext'){unlocked=true;if(!PACKS[LANG+VGEN])nextVoice();return}
+  if(id==='mute'){muted=!muted;if(muted)hushAll();return}
+  if(id==='ok'){commitName();return}
+  if(id&&id.startsWith('up'))return cycle(+id[2],1);
+  if(id&&id.startsWith('dn'))return cycle(+id[2],-1);
+  if(id&&id.startsWith('slot')){slot=+id[4];return}
+}
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointermove',e=>{
+  const hx=(e.clientX-padX)/U,hy=e.clientY/U;
+  if(picker||howTo||phase==='title'||phase==='name'||phase==='scores'){
+    hover=null;hoverBtn=hitBtn(hx,hy);
+    cv.style.cursor=hoverBtn?'pointer':'default';
+    return;
+  }
+  hoverBtn=null;
+  if(MOBILE||phase!=='play'){hover=null;cv.style.cursor='default';return}
+  const h=laneAt(e.clientX,e.clientY);
+  hover=h&&typeof h==='object'?h:null;
+  cv.style.cursor=h?'pointer':'default';
+});
+function touchUnlock(){au();if(!unlocked)return;if(sayRetry){const f=sayRetry;sayRetry=null;audUnlocked=true;f()}else unlockAudio()}
+addEventListener('touchend',touchUnlock,{capture:true,passive:true});addEventListener('pointerup',touchUnlock,{capture:true,passive:true});
+cv.addEventListener('pointerdown',e=>{
+  au();
+  if(picker){const id=hitBtn((e.clientX-padX)/U,e.clientY/U);if(id)menuAction(id);return}
+  if(howTo){const id=hitBtn((e.clientX-padX)/U,e.clientY/U);if(id==='hclose')menuAction(id);else howTo=false;return}
+  // atajo oculto en móvil: 5 toques seguidos en la esquina superior derecha (nombre y versión)
+  if(e.clientX>CW-120&&e.clientY<40&&(phase==='title'||phase==='intro'||phase==='phase')){const n=performance.now();verTaps=n-verT<600?verTaps+1:1;verT=n;if(verTaps>=5){verTaps=0;openPicker()}if(phase==='title')return}
+  if(phase==='title'||phase==='name'||phase==='scores'){const id=hitBtn((e.clientX-padX)/U,e.clientY/U);if(id)return menuAction(id);if(phase==='scores'){phase='title';hushAll()}return}
+  const h=laneAt(e.clientX,e.clientY);
+  if(h==='mute'){muted=!muted;if(muted)hushAll();return}
+  if(h==='voice'){unlocked=true;sayGoal();return}
+  if(h==='reset'){hushAll();start(0);phase='title';return}
+  if(phase==='phase'){beginIntro();return}
+  if(phase==='intro'){tryBegin();return}
+  if(phase==='end'){if(piPaying)return;if(piBtn&&e.clientX>=piBtn.x&&e.clientX<=piBtn.x+piBtn.w&&e.clientY>=piBtn.y&&e.clientY<=piBtn.y+piBtn.h){piContinue();return}piMsg='';advance();return}
+  if(!h)return;
+  if(jam>0){tone(110,.12,'square',.06);shake=4;return}
+  pushTimes.push(tNow);while(pushTimes.length&&tNow-pushTimes[0]>JAM_WIN)pushTimes.shift();
+  if(JAM_ON&&pushTimes.length>=JAM_N){jam=JAM_TIME;pushTimes.length=0;noise(.4,.4,300);tone(90,.4,'sawtooth',.1,60);floats.push({text:'¡ATASCO! Más despacio',a:0,c:'#ff8a3d',s:30});shake=10;return}
+  const res=M.push(G,h.side,h.r);
+  SFX.push(h.side);if(res.out){SFX.shove();SFX.eject()}else SFX.land();
+  const EVT0={square:'¡CUADRADO!'};lastPush=tNow;idleAt=0;if(res.cleared.tiles.length)dryN=0;else if(++dryN>=7){dryN=0;quip(FR.dry,.6)}
+  {const c=res.cleared;let p=c.tiles.length*10+c.squares.length*20+c.shapes.length*60+c.blasts.length*40+(c.lines.length>=2?50:0);for(const l of c.lines)p+=Math.max(0,l.cells.length-3)*25;if(p&&G.streak>=2)p+=G.streak*15;if(p){score+=p;scoreBump=1}
+   if(G.streak>=2)floats.push({text:tr('🔥 RACHA x','🔥 STREAK x')+G.streak,a:0,c:'#ff8a3d',s:30+Math.min(12,G.streak*2)});if(c.tiles.length>=7)floats.push({text:'✸ '+c.tiles.length+tr(' FICHAS',' TILES'),a:0,c:'#7dd8ff',s:34})}
+  const EVT=tr({square:'¡CUADRADO!',corners:'¡ESQUINAS!',empty:'¡TABLERO LIMPIO!',full:'¡LLENO SIN LÍNEAS!'},{square:'SQUARE!',corners:'CORNERS!',empty:'CLEAN BOARD!',full:'FULL, NO LINES!'});
+  const SHF=tr({L:'¡FORMA L!',T:'¡FORMA T!',cross:'¡CRUZ!',rect:'¡RECTÁNGULO!'},{L:'L-SHAPE!',T:'T-SHAPE!',cross:'CROSS!',rect:'RECTANGLE!'});let said=false;
+  for(const e of res.cleared.events||[]){if(e.startsWith('shape:')){const k=e.slice(6);const want=G.lv.goals.some(g=>g.k==='shape'&&g.s===k);floats.push({text:SHF[k],a:0,c:want?'#7dffb0':'#fff',s:want?36:30});if(want){SFX.win();shake=6}if(!said){quip(FR.shape,.5);said=true}continue}if(e==='square'&&!said){quip(FR.square,.25);said=true}if(e==='square'&&!G.lv.goals.some(g=>g.k==='square')){floats.push({text:tr('¡Cuadrado!','Square!'),a:0,c:'#fff',s:30});continue}if(G.lv.goals.some(g=>g.k===e)){floats.push({text:EVT[e],a:0,c:'#7dffb0',s:36});SFX.win();shake=6}}
+  if(res.out&&G.lv.goals.some(g=>g.k==='eject'&&(g.t==null||g.t===res.out.t))){floats.push({text:tr('¡FUERA!','OUT!'),a:0,c:'#ff8a3d',s:28})}
+  if(res.cleared.tiles.length){
+    SFX.line(Math.max(1,res.cleared.lines.length));
+    for(const c of res.cleared.tiles){const [x,y]=cellPos(c.r,c.c);fx.push({t:c.tile,x:x,y:y,a:0});spawnBurst(x,y,COL[c.tile.t],7,155)}
+    const L=res.cleared.lines;const big=L.some(l=>l.cells.length>=4);const mx=Math.max(0,...L.map(l=>l.cells.length));
+    boardGlow=1;boardGlowCol=res.cleared.blasts.length?'#ff8a3d':(L.length>1||big?'#ffd23f':'#7dffb0');
+    if(res.cleared.blasts.length)spawnWave(cx,cy,'#ff8a3d',R*1.25);else if(L.length>1||big||res.cleared.shapes.length)spawnWave(cx,cy,L.length>1||big?'#ffd23f':'#7dffb0',R*1.05);
+    if(res.cleared.blasts.length){floats.push({text:tr('💣 ¡BUM!','💣 BOOM!'),a:0,c:'#ff8a3d',s:44});noise(.6,.5,200);tone(70,.5,'sawtooth',.15,40);shake=14;if(!said){quip(FR.bomb,.6);said=true}}
+    if(!said&&mx>=5){quip(FR.big,.8);said=true}
+    if(!said&&G.streak===3){quip(FR.streak,.6);said=true}
+    if(!said&&L.length>1){quip(FR.double,.6);said=true}
+    if(!said&&L.length){quip(FR.line,.12);said=true}
+    if(!L.length){SFX.line(1)}else floats.push({text:L.length>1?tr('¡DOBLE!','DOUBLE!'):big?tr('¡LÍNEA DE '+mx+'!','LINE OF '+mx+'!'):L[0].kind==='d'?tr('¡Diagonal!','Diagonal!'):tr('¡Línea!','Line!'),a:0,c:L.length>1||big?'#ffd23f':'#fff',s:L.length>1||big?38:30});
+    shake=Math.max(shake,L.length>1||big?8:3);
+    if(navigator.vibrate)try{navigator.vibrate(30)}catch(_){}
+  }
+  if(!halfSaid&&!M.won(G)&&progress()>=.5){halfSaid=true;if(!said)quip(FR.half,.7)}
+});
+// ---------- bucle ----------
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;tNow+=dt;shake=Math.max(0,shake-dt*30);scoreBump=Math.max(0,scoreBump-dt*3);jam=Math.max(0,jam-dt);
+  if(phase==='play'&&G){timeLeft-=dt;const sec=Math.ceil(timeLeft);
+    if(timeLeft>11&&tNow-lastPush>7&&tNow-idleAt>9&&!speaking()){idleAt=tNow;sayLine(pick(FR.idle))}
+    if(sec<=10&&sec>0&&sec!==lastTick){if(sec===10)sayLine(pick(FR.alarm));lastTick=sec;SFX.alarm(10-sec)}
+    if(M.won(G)){phase='end';endMsg={win:true};lvlBonus=100*(lvl+1)+Math.ceil(timeLeft)*10;score+=lvlBonus;SFX.win();sayLine(lvl===M.LEVELS.length-1?FR.champion:winLine());if(lvl+1>best){best=lvl+1;try{localStorage.setItem('pushy_best',best)}catch(e){}}}
+    else if(timeLeft<=0){timeLeft=0;phase='end';endMsg={win:false};SFX.lose();const pbN=best>0&&lvl+1>best;if(lvl+1>best){best=lvl+1;try{localStorage.setItem('pushy_best',best)}catch(e){}}sayLine(loseLine(pbN))}}
+  render(dt);requestAnimationFrame(frame)}
+function start(l){lvl=l;G=M.newGame(lvl,(Math.random()*1e9)|0);vis.clear();fx.length=0;floats.length=0;sparks.length=0;waves.length=0;boardGlow=0;timeLeft=G.lv.time;phase='intro';endMsg=null;lastTick=0;resize();spoke=-1;introTxt=null;halfSaid=false;dryN=0;ready=false;voiceTok++;introT0=performance.now();hover=null;
+  if(PHASES.some(F=>F.a===l)){phase='phase';phT0=performance.now();const f=phaseOf(l);if(unlocked&&!muted)setTimeout(()=>{if(phase==='phase'&&lvl===l)sayLine(tr(PH_SAY_ES,PH_SAY_EN)[f])},300);return}
+  if(unlocked&&!muted)setTimeout(()=>{if(phase==='intro')sayGoal()},350);else setTimeout(()=>{if(phase==='intro')ready=true},1000)}
+function tryBegin(){if(phase!=='intro'||!ready||performance.now()-introT0<1000){if(phase==='intro')tone(220,.06,'triangle',.04);return}hush();phase='play';lastPush=tNow}
+function advance(){if(endMsg.win&&lvl<M.LEVELS.length-1){start(lvl+1)}else endRun()}
+addEventListener('keydown',e=>{const k=e.key;au();
+  if(howTo){if(k==='Escape'||k===' '||k==='Enter')howTo=false;return}
+  if((k==='x'||k==='X')&&(e.metaKey||e.altKey||(e.ctrlKey&&e.shiftKey))){e.preventDefault();if(picker)picker=false;else openPicker();return}
+  if(picker){if(k==='Escape')picker=false;return}
+  if(phase==='name'){if(/^[a-zA-Z0-9]$/.test(k)){initials[slot]=k.toUpperCase();slot=Math.min(2,slot+1);tone(600,.05,'triangle',.06)}else if(k==='Backspace'){slot=Math.max(0,slot-1)}else if(k==='ArrowLeft')slot=Math.max(0,slot-1);else if(k==='ArrowRight')slot=Math.min(2,slot+1);else if(k==='ArrowUp')cycle(slot,1);else if(k==='ArrowDown')cycle(slot,-1);else if(k==='Enter')commitName();e.preventDefault();return}
+  if(k===' '||k==='Enter'){e.preventDefault();if(phase==='title')menuAction('play');else if(phase==='scores')phase='title';else if(phase==='phase')beginIntro();else if(phase==='intro')tryBegin();else if(phase==='end')advance();return}
+  if(k==='m'||k==='M'){muted=!muted;if(muted)hushAll()}
+  if((k==='r'||k==='R')&&(phase==='intro'||phase==='play')){unlocked=true;sayGoal()}
+  if(k==='Escape'){hushAll();howTo=false;start(0);phase='title'}});
+if(MOBILE)document.getElementById('rot').classList.add('show');rotText();document.documentElement.lang=LANG;loadPack();
+start(0);phase='title';requestAnimationFrame(frame);
+window.PUSHY={beginIntro:()=>{phT0=0;beginIntro()},phaseTxt:()=>[PH_SAY_ES,PH_SAY_EN],packs:()=>Object.keys(PACKS),clip:t=>!!packClip(t),hash:t=>fnv(vnorm(t)),loseLine:p=>loseLine(p),parts:t=>vParts(t),cands:()=>vCands.map(v=>v.name),next:()=>nextVoice(),talking:()=>talking,winLine:()=>winLine(),voice:()=>voice&&voice.name,vgen:()=>VGEN,setVGen:setVGen,pitch:()=>vPitch,fr:()=>FR,sayGoal:()=>sayGoal(),jam:()=>jam,setTime:t=>{timeLeft=t},M:M,state:()=>G,phase:()=>phase,start:start,go:()=>{phase='play'},ready:()=>ready,score:()=>score,hs:()=>HS,menu:menuAction,lang:()=>LANG,setLang:setLang,intro:()=>buildIntro(),commit:commitName,end:()=>{timeLeft=0}};
+}
+</script>
+</body>
+</html>
