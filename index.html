@@ -4,9 +4,10 @@
   © 2026 ROJO. All rights reserved.
   Unauthorized copying, modification or distribution of this game, its code, art or audio is prohibited.
 -->
-<html lang="en">
+<html lang="en" translate="no" class="notranslate">
 <head>
 <meta charset="utf-8">
+<meta name="google" content="notranslate"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="copyright" content="© 2026 ROJO. All rights reserved.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1b1430">
@@ -16,20 +17,17 @@
 <meta property="og:image" content="https://rojofreenft-cloud.github.io/pushy/og.png"><meta property="og:url" content="https://rojofreenft-cloud.github.io/pushy/">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Pushy"><meta name="twitter:description" content="Push, match and put up with the sarcasm."><meta name="twitter:image" content="https://rojofreenft-cloud.github.io/pushy/og.png">
 <link rel="icon" href="logo.png">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png">
 <script src="https://sdk.minepi.com/pi-sdk.js"></script>
 
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#1b1430;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
-canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-action:none}
-#rot{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:#1b1430;color:#fff;font:700 20px system-ui;text-align:center;z-index:5;gap:10px}
-#rot small{font-weight:400;opacity:.7;font-size:14px}
-#rot button{margin-top:8px;border:0;border-radius:99px;padding:10px 18px;font:700 15px system-ui;background:#fff;color:#1b1430;cursor:pointer}
-@media (orientation:portrait){#rot.show{display:flex}}
+html,body{margin:0;height:100%;overflow:hidden;background:#1b1430;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none;overscroll-behavior:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+body{position:fixed;inset:0}
+canvas{display:block;position:fixed;left:0;top:0;transform-origin:0 0;touch-action:none}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="rot">📱↻<div>Pon el móvil en horizontal</div><small>Pushy está pensado para jugar con los dos pulgares.</small><button id="anyway">Probar igualmente</button></div>
 <script id="logic">
 "use strict";
 var M=(function(){
@@ -257,7 +255,7 @@ return {rank:rank,practiceGame:practiceGame,practicePath:practicePath,allowed:al
 "use strict";
 {
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
-const GAME_NAME='Pushy',VERSION='v4.9-pi',PLATFORM=(()=>{try{const ua=navigator.userAgent||'';if(/Android|iPhone|iPad|iPod|Mobile/i.test(ua)||(navigator.maxTouchPoints>1&&/Mac/.test(ua))||(matchMedia('(pointer:coarse)').matches&&!matchMedia('(pointer:fine)').matches))return 'mobile'}catch(e){}return 'desktop'})(),MOBILE=PLATFORM==='mobile'; // una sola versión: detecta móvil o escritorio
+const GAME_NAME='Pushy',VERSION='v4.9.1-pi',PLATFORM=(()=>{try{const ua=navigator.userAgent||'';if(/Android|iPhone|iPad|iPod|Mobile/i.test(ua)||(navigator.maxTouchPoints>1&&/Mac/.test(ua))||(matchMedia('(pointer:coarse)').matches&&!matchMedia('(pointer:fine)').matches))return 'mobile'}catch(e){}return 'desktop'})(),MOBILE=PLATFORM==='mobile'; // una sola versión: detecta móvil o escritorio
 let LANG='en'; // solo inglés (decisión del CEO, 2026-12-20)
 const tr=(es,en)=>LANG==='en'?en:es;
 // voz elegida: 'm' chico (la de siempre) o 'f' chica
@@ -345,8 +343,7 @@ const vShort=()=>PACKS[LANG+VGEN]?PACK_NAME[LANG+VGEN]:voice?voice.name.replace(
 const vCount=()=>!PACKS[LANG+VGEN]&&vCands.length>1?'  ('+(vIdx+1)+'/'+vCands.length+') ›':'';
 if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice;let tries=0;const pv=setInterval(()=>{if(voice||++tries>20)clearInterval(pv);else pickVoice()},250)}
 function setLang(l){LANG=l;try{localStorage.setItem('pushy_lang',l)}catch(e){}TAP=tr(MOBILE?'Toca':'Haz clic',MOBILE?'Tap':'Click');CNAME=tr(['rojas','amarillas','verdes','azules','moradas'],['red','yellow','green','blue','purple']);
-  SHN=tr({L:'L',T:'T',T3:'T',L3:'L',cross:'cruz',rect:'rectángulo'},{L:'L',T:'T',T3:'T',L3:'L',cross:'cross',rect:'rectangle'});FR=tr(FR_ES,FR_EN);fixFR();loadPack();introTxt=null;voice=null;pickVoice();rotText();document.documentElement.lang=l}
-function rotText(){const r=document.getElementById('rot');if(!r)return;r.querySelector('div').textContent=tr('Pon el móvil en horizontal','Turn your phone sideways');r.querySelector('small').textContent=tr('Pushy está pensado para jugar con los dos pulgares.','Pushy is made to be played with both thumbs.');document.getElementById('anyway').textContent=tr('Probar igualmente','Try anyway')}
+  SHN=tr({L:'L',T:'T',T3:'T',L3:'L',cross:'cruz',rect:'rectángulo'},{L:'L',T:'T',T3:'T',L3:'L',cross:'cross',rect:'rectangle'});FR=tr(FR_ES,FR_EN);fixFR();loadPack();introTxt=null;voice=null;pickVoice();document.documentElement.lang=l}
 function sayClip(key,txt){sayLine(txt)}
 // Lectura al estilo de Locutora: se trocea en frases, cada frase con su pausa (los puntos suspensivos dan la pausa cómica),
 // se guardan las locuciones para que el navegador no las pierda y no se corta en las voces de Google.
@@ -566,13 +563,19 @@ const SFX={
   lose:()=>[392,330,262,196].forEach((f,i)=>tone(f,.3,'sawtooth',.06,null,i*.16)),
 };
 // ---------- disposición ----------
-function resize(){DPR=Math.min(devicePixelRatio||1,2);CW=innerWidth;CH=innerHeight;cv.width=CW*DPR;cv.height=CH*DPR;U=Math.max(.6,Math.min(MOBILE?1.1:1.5,CH/470,CW/860));padX=MOBILE&&CW>CH?Math.min(34,CW*.035):0;
+// En el móvil se juega siempre en apaisado: si la pantalla sigue en vertical (giro bloqueado, iPhone), el lienzo se gira 90 grados.
+// El lienzo mide en píxeles lo mismo que la ventana visible (100vh incluye lo que tapa la barra del navegador y descuadraba los toques).
+let TURNED=false,inGame=false,viewKey='';
+const wantTurn=()=>MOBILE&&inGame&&innerHeight>innerWidth;
+const PX=e=>TURNED?e.clientY:e.clientX,PY=e=>TURNED?innerWidth-e.clientX:e.clientY;
+function checkView(){if(phase==='title')inGame=false;const k=innerWidth+'x'+innerHeight+wantTurn()+devicePixelRatio;if(k!==viewKey){viewKey=k;resize()}}
+function resize(){DPR=Math.min(devicePixelRatio||1,2);TURNED=wantTurn();CW=TURNED?innerHeight:innerWidth;CH=TURNED?innerWidth:innerHeight;cv.width=CW*DPR;cv.height=CH*DPR;cv.style.width=CW+'px';cv.style.height=CH+'px';cv.style.transform=TURNED?'translateX('+innerWidth+'px) rotate(90deg)':'none';
+  U=MOBILE&&CH>CW?Math.max(.6,Math.min(1.5,CW/430)):Math.max(.6,Math.min(MOBILE?1.1:1.5,CH/470,CW/860));padX=MOBILE&&CW>CH?Math.min(34,CW*.035):0;
   // pantalla de juego CUADRADA: los carriles de los 4 lados se ven igual
   SQ=Math.min(CW,CH);SQX=(CW-SQ)/2;SQY=(CH-SQ)/2;
   R=SQ*(MOBILE?.28:.265);cs=R*2/(G?G.n:3)/1.5;cx=CW/2;cy=CH/2}
 let SQ=0,SQX=0,SQY=0;
 addEventListener('resize',resize);
-document.getElementById('anyway').onclick=()=>document.getElementById('rot').classList.remove('show');
 function cellPos(r,c){const n=G.n;return [cx+(c-(n-1)/2)*cs,cy+(r-(n-1)/2)*cs,1]}
 function lanePos(side,i,k){ // cuanto más lejos, MÁS grande
   const n=G.n,off=(i-(n-1)/2)*cs;
@@ -618,7 +621,7 @@ function drawBackdrop(){
 function drawHowTo(){
   ctx.save();
   ctx.fillStyle='rgba(8,4,20,.82)';ctx.fillRect(0,0,CW,CH);
-  const mw=Math.min(540,CW-40),mh=Math.min(374,CH-40),mx=CW/2-mw/2,my=CH/2-mh/2;
+  const mw=Math.min(540,CW-40),tall=CW<CH,rh=tall?52:34,mh=Math.min(tall?500:374,CH-40),mx=CW/2-mw/2,my=CH/2-mh/2;
   ctx.fillStyle='rgba(28,19,56,.96)';ctx.strokeStyle='rgba(255,255,255,.22)';ctx.lineWidth=1.5;
   ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=32;
   ctx.beginPath();ctx.roundRect(mx,my,mw,mh,22);ctx.fill();ctx.stroke();
@@ -644,10 +647,10 @@ function drawHowTo(){
   ];
   ctx.textAlign='left';ctx.font='600 14px system-ui';
   rows.forEach((r,i)=>{
-    const yy=my+76+i*34;
+    const yy=my+76+i*rh;
     ctx.fillStyle='rgba(255,255,255,.06)';
-    ctx.beginPath();ctx.roundRect(mx+22,yy-18,mw-44,28,10);ctx.fill();
-    ctx.fillStyle='#fff';const T=r[0]+'   '+r[1];ctx.font='600 14px system-ui';const tw=ctx.measureText(T).width,mxw=mw-68;if(tw>mxw)ctx.font='600 '+(14*mxw/tw).toFixed(2)+'px system-ui';ctx.fillText(T,mx+34,yy);
+    ctx.beginPath();ctx.roundRect(mx+22,yy-18,mw-44,rh-6,10);ctx.fill();
+    ctx.fillStyle='#fff';const T=r[0]+'   '+r[1];ctx.font='600 14px system-ui';const tw=ctx.measureText(T).width,mxw=mw-68;if(tall&&tw>mxw){const W=T.split(' ');let a='';while(W.length&&ctx.measureText(a+W[0]+' ').width<=mxw)a+=W.shift()+' ';ctx.fillText(a,mx+34,yy);ctx.fillText(W.join(' '),mx+62,yy+18);return}if(tw>mxw)ctx.font='600 '+(14*mxw/tw).toFixed(2)+'px system-ui';ctx.fillText(T,mx+34,yy);
   });
   btn('hclose',CW/2-80,my+mh-56,160,40,tr('¡Entendido!','Got it!'),'#7dffb0','#0f1b16',16,{r:14});
   ctx.restore();
@@ -1218,7 +1221,7 @@ function drawTitle(dt){
   ctx.fillText(tr('Empuja, encaja y aguanta el sarcasmo.','Push, match and put up with the sarcasm.'),CW/2,yBase+ts*.5+28);
 
   // 5. Botón principal ▶ JUGAR con gradiente verde neón
-  const bw=Math.min(340,CW*.56),by=yBase+ts*.5+48;
+  const bw=Math.min(340,CW*(CW<CH?.82:.56)),by=yBase+ts*.5+48;
   const playG=ctx.createLinearGradient(CW/2-bw/2,by,CW/2+bw/2,by+58);
   playG.addColorStop(0,'#7dffb0');playG.addColorStop(1,'#2ec4b6');
   btn('play',CW/2-bw/2,by,bw,58,tr('▶  JUGAR','▶  PLAY'),playG,'#0f1b16',24,{glow:'rgba(125,255,176,.55)',r:22});
@@ -1249,6 +1252,7 @@ function drawTitle(dt){
   ctx.fillText(MOBILE?tr('Móvil en horizontal, con los dos pulgares','Phone sideways, both thumbs'):tr('Escritorio: ratón · ESPACIO empieza · R repite el reto · M sonido · ESC inicio','Desktop: mouse · SPACE starts · R repeats the goal · M sound · ESC home'),CW/2,CH-14);ctx.save();ctx.globalAlpha=.5;ctx.font='600 11px system-ui';ctx.textAlign='center';ctx.fillText('© 2026 ROJO. All rights reserved.',CW/2,CH-34);ctx.restore();
   if(PI_USER){ctx.textAlign='left';ctx.fillText('π @'+PI_USER,14,22)}ctx.textAlign='right';ctx.fillText(GAME_NAME+' '+VERSION+(MOBILE?tr(' · móvil',' · mobile'):tr(' · escritorio',' · desktop')),CW-14,22);
 
+  if(MOBILE&&instEvt)btn('install',10,32,150,34,tr('📲 Instalar juego','📲 Install game'),'rgba(255,255,255,.12)','#fff',13,{border:'rgba(255,255,255,.25)',r:12});
   // 9. Modal "Cómo jugar"
   if(howTo)drawHowTo();
 }
@@ -1320,15 +1324,21 @@ function laneAt(x,y){
   for(const sd of M.SIDES){if(!M.allowed(G,sd))continue;for(let i=0;i<G.lanes[sd].length;i++)for(let k=0;k<5;k++){const p=lanePos(sd,i,k);const d=Math.hypot(x-p[0],y-p[1])/p[2];if(d<bd){bd=d;bst={side:sd,r:i}}}}
   return bst;
 }
-function goFull(){if(!MOBILE)return;try{const d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen;if(f&&!document.fullscreenElement){const p=f.call(d,{navigationUI:'hide'});if(p&&p.then)p.then(()=>{try{screen.orientation.lock('landscape').catch(()=>{})}catch(_){}}).catch(()=>{})}}catch(_){}}
+let instEvt=null,wantInst=false;addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e});addEventListener('appinstalled',()=>{instEvt=null});
+let fullBusy=false,fullFails=0;
+const lockLand=()=>{try{const q=screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape');if(q&&q.catch)q.catch(()=>{})}catch(_){}};
+function goFull(){if(!MOBILE||fullBusy||fullFails>2)return;try{const d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen;if(!f||matchMedia('(display-mode: fullscreen)').matches&&!document.fullscreenElement){if(inGame)lockLand();return}
+  if(document.fullscreenElement){if(inGame)lockLand();return}
+  fullBusy=true;const p=f.call(d,{navigationUI:'hide'}),end=()=>{fullBusy=false};if(p&&p.then)p.then(()=>{end();if(inGame)lockLand()},()=>{end();fullFails++});else setTimeout(end,500)}catch(_){fullBusy=false;fullFails++}}
 function newRun(){score=0;hiNew=-1;newId=null;start(0)}
 function menuAction(id){
-  if(id&&id.startsWith('lv')){const l=+id.slice(2);picker=false;howTo=false;unlocked=true;unlockSpeech();hushAll();score=0;hiNew=-1;newId=null;testRun=true;start(l);return}
+  if(id&&id.startsWith('lv')){const l=+id.slice(2);picker=false;howTo=false;unlocked=true;unlockSpeech();hushAll();inGame=true;score=0;hiNew=-1;newId=null;testRun=true;start(l);return}
   if(id==='pclose'){picker=false;return}
   if(id==='how'){howTo=true;tone(620,.06,'triangle',.06);return}
   if(id==='hclose'){howTo=false;tone(520,.06,'triangle',.05);return}
-  if(id==='play'){howTo=false;unlocked=true;unlockSpeech();goFull();testRun=false;newRun();return}
-  if(id==='practice'){unlocked=true;unlockSpeech();goFull();startPrac();return}
+  if(id==='install'){wantInst=true;return}
+  if(id==='play'){howTo=false;unlocked=true;unlockSpeech();inGame=true;testRun=false;newRun();return}
+  if(id==='practice'){unlocked=true;unlockSpeech();inGame=true;startPrac();return}
   if(prac&&id&&id!=='play'){pracMenu(id);return}
   if(id==='scores'){howTo=false;hiNew=-1;phase='scores';return}
   if(id==='lang'){setLang(LANG==='en'?'es':'en');unlocked=true;sayLine(tr('Español.','English.'));return}
@@ -1342,7 +1352,7 @@ function menuAction(id){
 }
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('pointermove',e=>{
-  const hx=(e.clientX-padX)/U,hy=e.clientY/U;
+  const hx=(PX(e)-padX)/U,hy=PY(e)/U;
   if(picker||howTo||phase==='title'||phase==='name'||phase==='scores'){
     hover=null;hoverBtn=hitBtn(hx,hy);
     cv.style.cursor=hoverBtn?'pointer':'default';
@@ -1350,28 +1360,28 @@ cv.addEventListener('pointermove',e=>{
   }
   hoverBtn=phase==='prac'?hitBtn(hx,hy):null;if(hoverBtn||prac&&prac.end){hover=null;cv.style.cursor=hoverBtn?'pointer':'default';return}
   if(MOBILE||(phase!=='play'&&phase!=='prac')){hover=null;cv.style.cursor='default';return}
-  const h=laneAt(e.clientX,e.clientY);
+  const h=laneAt(PX(e),PY(e));
   hover=h&&typeof h==='object'?h:null;
   cv.style.cursor=h?'pointer':'default';
 });
-function touchUnlock(){au();if(!unlocked)return;if(sayRetry){const f=sayRetry;sayRetry=null;audUnlocked=true;f()}else unlockAudio()}
+function touchUnlock(e){if(wantInst){wantInst=false;const q=instEvt;instEvt=null;if(q)try{q.prompt()}catch(_){}return}if(phase!=='play'&&phase!=='prac'&&(!e||e.type==='touchend'||e.pointerType!=='mouse'))goFull();else if(phase==='prac'&&!document.fullscreenElement&&prac&&prac.i===0&&!prac.ok)goFull();au();if(!unlocked)return;if(sayRetry){const f=sayRetry;sayRetry=null;audUnlocked=true;f()}else unlockAudio()}
 addEventListener('touchend',touchUnlock,{capture:true,passive:true});addEventListener('pointerup',touchUnlock,{capture:true,passive:true});
 cv.addEventListener('pointerdown',e=>{
   au();
-  if(picker){const id=hitBtn((e.clientX-padX)/U,e.clientY/U);if(id)menuAction(id);return}
-  if(howTo){const id=hitBtn((e.clientX-padX)/U,e.clientY/U);if(id==='hclose')menuAction(id);else howTo=false;return}
+  if(picker){const id=hitBtn((PX(e)-padX)/U,PY(e)/U);if(id)menuAction(id);return}
+  if(howTo){const id=hitBtn((PX(e)-padX)/U,PY(e)/U);if(id==='hclose')menuAction(id);else howTo=false;return}
   // atajo oculto en móvil: 5 toques seguidos en la esquina superior derecha (nombre y versión)
-  if(e.clientX>CW-120&&e.clientY<40&&(phase==='title'||phase==='intro'||phase==='phase')){const n=performance.now();verTaps=n-verT<600?verTaps+1:1;verT=n;if(verTaps>=5){verTaps=0;openPicker()}if(phase==='title')return}
-  if(phase==='title'||phase==='name'||phase==='scores'){const id=hitBtn((e.clientX-padX)/U,e.clientY/U);if(id)return menuAction(id);if(phase==='scores'){phase='title';hushAll()}return}
-  if(phase==='prac'){const id=hitBtn((e.clientX-padX)/U,e.clientY/U);if(id){menuAction(id);return}}
-  const h=laneAt(e.clientX,e.clientY);
+  if(PX(e)>CW-120&&PY(e)<40&&(phase==='title'||phase==='intro'||phase==='phase')){const n=performance.now();verTaps=n-verT<600?verTaps+1:1;verT=n;if(verTaps>=5){verTaps=0;openPicker()}if(phase==='title')return}
+  if(phase==='title'||phase==='name'||phase==='scores'){const id=hitBtn((PX(e)-padX)/U,PY(e)/U);if(id)return menuAction(id);if(phase==='scores'){phase='title';hushAll()}return}
+  if(phase==='prac'){const id=hitBtn((PX(e)-padX)/U,PY(e)/U);if(id){menuAction(id);return}}
+  const h=laneAt(PX(e),PY(e));
   if(h==='mute'){muted=!muted;if(muted)hushAll();return}
   if(h==='voice'){if(prac)return;unlocked=true;sayGoal();return}
   if(h==='reset'){hushAll();start(0);phase='title';return}
   if(prac&&(prac.end||prac.doneT))return;
   if(phase==='phase'){beginIntro();return}
   if(phase==='intro'){tryBegin();return}
-  if(phase==='end'){if(piPaying)return;if(piBtn&&e.clientX>=piBtn.x&&e.clientX<=piBtn.x+piBtn.w&&e.clientY>=piBtn.y&&e.clientY<=piBtn.y+piBtn.h){piContinue();return}piMsg='';advance();return}
+  if(phase==='end'){if(piPaying)return;if(piBtn&&PX(e)>=piBtn.x&&PX(e)<=piBtn.x+piBtn.w&&PY(e)>=piBtn.y&&PY(e)<=piBtn.y+piBtn.h){piContinue();return}piMsg='';advance();return}
   if(!h)return;
   if(jam>0){tone(110,.12,'square',.06);shake=4;return}
   pushTimes.push(tNow);while(pushTimes.length&&tNow-pushTimes[0]>JAM_WIN)pushTimes.shift();
@@ -1406,7 +1416,7 @@ cv.addEventListener('pointerdown',e=>{
 });
 // ---------- bucle ----------
 let last=performance.now();
-function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;tNow+=dt;shake=Math.max(0,shake-dt*30);scoreBump=Math.max(0,scoreBump-dt*3);jam=Math.max(0,jam-dt);
+function frame(now){checkView();const dt=Math.min(.05,(now-last)/1000);last=now;tNow+=dt;shake=Math.max(0,shake-dt*30);scoreBump=Math.max(0,scoreBump-dt*3);jam=Math.max(0,jam-dt);
   if(phase==='play'&&G){timeLeft-=dt;const sec=Math.ceil(timeLeft);
     if(timeLeft>11&&tNow-lastPush>7&&tNow-idleAt>9&&!speaking()){idleAt=tNow;sayLine(pick(FR.idle))}
     if(sec<=10&&sec>0&&sec!==lastTick){if(sec===10)sayLine(pick(FR.alarm));lastTick=sec;SFX.alarm(10-sec)}
@@ -1429,9 +1439,9 @@ addEventListener('keydown',e=>{const k=e.key;au();
   if(k==='m'||k==='M'){muted=!muted;if(muted)hushAll()}
   if((k==='r'||k==='R')&&(phase==='intro'||phase==='play')){unlocked=true;sayGoal()}
   if(k==='Escape'){hushAll();howTo=false;start(0);phase='title'}});
-if(MOBILE)document.getElementById('rot').classList.add('show');rotText();document.documentElement.lang=LANG;loadPack();
+document.documentElement.lang=LANG;loadPack();
 start(0);phase='title';requestAnimationFrame(frame);
-window.PUSHY={last:()=>G.last,hold:()=>winHold(),time:()=>timeLeft,prac:()=>prac,PRAC:PRAC,PRAC_SAY:PRAC_SAY,mark:()=>markUnits(),beginIntro:()=>{phT0=0;beginIntro()},phaseTxt:()=>[PH_SAY_ES,PH_SAY_EN],packs:()=>Object.keys(PACKS),clip:t=>!!packClip(t),hash:t=>fnv(vnorm(t)),loseLine:p=>loseLine(p),parts:t=>vParts(t),cands:()=>vCands.map(v=>v.name),next:()=>nextVoice(),talking:()=>talking,winLine:()=>winLine(),voice:()=>voice&&voice.name,vgen:()=>VGEN,setVGen:setVGen,pitch:()=>vPitch,fr:()=>FR,sayGoal:()=>sayGoal(),jam:()=>jam,setTime:t=>{timeLeft=t},M:M,state:()=>G,phase:()=>phase,start:start,go:()=>{phase='play'},ready:()=>ready,score:()=>score,hs:()=>HS,menu:menuAction,lang:()=>LANG,setLang:setLang,intro:()=>buildIntro(),commit:commitName,end:()=>{timeLeft=0}};
+window.PUSHY={turned:()=>TURNED,full:()=>[fullBusy,fullFails],btns:()=>btns.map(b=>({id:b.id,x:(b.x+b.w/2)*U+padX,y:(b.y+b.h/2)*U})),last:()=>G.last,hold:()=>winHold(),time:()=>timeLeft,prac:()=>prac,PRAC:PRAC,PRAC_SAY:PRAC_SAY,mark:()=>markUnits(),beginIntro:()=>{phT0=0;beginIntro()},phaseTxt:()=>[PH_SAY_ES,PH_SAY_EN],packs:()=>Object.keys(PACKS),clip:t=>!!packClip(t),hash:t=>fnv(vnorm(t)),loseLine:p=>loseLine(p),parts:t=>vParts(t),cands:()=>vCands.map(v=>v.name),next:()=>nextVoice(),talking:()=>talking,winLine:()=>winLine(),voice:()=>voice&&voice.name,vgen:()=>VGEN,setVGen:setVGen,pitch:()=>vPitch,fr:()=>FR,sayGoal:()=>sayGoal(),jam:()=>jam,setTime:t=>{timeLeft=t},M:M,state:()=>G,phase:()=>phase,start:start,go:()=>{phase='play'},ready:()=>ready,score:()=>score,hs:()=>HS,menu:menuAction,lang:()=>LANG,setLang:setLang,intro:()=>buildIntro(),commit:commitName,end:()=>{timeLeft=0}};
 }
 </script>
 </body>
