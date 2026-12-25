@@ -54,48 +54,48 @@ const SHAPES={};for(const k in SHAPE_BASE)SHAPES[k]=variants(SHAPE_BASE[k]);
 // full = llenar el tablero sin borrar nada; eject = echar fuera fichas (de color t).
 // only = carriles permitidos; pair/joker/bomb = probabilidad de pieza enganchada, comodín y bomba en los carriles.
 const LEVELS=[
- // Orden de la 4.9: dentro de cada fase, de menos a más difícil según los bots (datos en dificultad-v5.0.txt).
- // moves = empujones permitidos: los que necesita de mediana un bot que piensa dos jugadas, x3 y redondeado a 10 (need.js).
+ // Orden de la 4.9: dentro de cada fase, de menos a más difícil según los bots (datos en dificultad-v5.2.txt).
+ // moves = empujones permitidos: los que necesita de mediana un bot que piensa dos jugadas, x3,5 y redondeado a 5 (need.js).
  // Dos líneas de un empujón (multi) y racha de dos líneas (streak) solo a partir del 5x5: regla de ROJO
  // Fase 1: 3x3
- {n:3,types:4,time:30,moves:20,goals:[{k:'line',d:'h',L:3,n:1},{k:'line',d:'v',L:3,n:1}]},
- {n:3,types:4,time:30,moves:20,goals:[{k:'line',d:'h',L:3,n:1},{k:'line',d:'d',L:3,n:1}]},
- {n:3,types:4,time:30,moves:20,goals:[{k:'line',d:'h',L:3,n:1},{k:'square',n:1}]},
- {n:3,types:4,time:30,moves:20,goals:[{k:'line',d:'d',L:3,n:1},{k:'square',n:1}]},
- {n:3,types:4,time:30,moves:20,goals:[{k:'line',d:'h',L:3,t:0,n:1},{k:'line',d:'v',L:3,n:1}]},
+ {n:3,types:4,time:30,moves:25,goals:[{k:'line',d:'h',L:3,n:1},{k:'line',d:'v',L:3,n:1}]},
+ {n:3,types:4,time:30,moves:25,goals:[{k:'line',d:'h',L:3,n:1},{k:'line',d:'d',L:3,n:1}]},
+ {n:3,types:4,time:30,moves:30,goals:[{k:'line',d:'h',L:3,n:1},{k:'square',n:1}]},
+ {n:3,types:4,time:30,moves:30,goals:[{k:'line',d:'d',L:3,n:1},{k:'square',n:1}]},
+ {n:3,types:4,time:30,moves:30,goals:[{k:'line',d:'h',L:3,t:0,n:1},{k:'line',d:'v',L:3,n:1}]},
  // Fase 2: 4x4
- {n:4,types:4,time:40,moves:20,pair:.15,goals:[{k:'shape',s:'T',n:1},{k:'line',d:'h',L:3,n:1}]},
- {n:4,types:4,time:40,moves:20,pair:.15,goals:[{k:'shape',s:'L',n:1},{k:'square',n:1}]},
- {n:4,types:4,time:40,moves:30,pair:.15,goals:[{k:'line',d:'d',L:4,n:1},{k:'square',n:1}]},
- {n:4,types:4,time:40,moves:30,pair:.15,goals:[{k:'line',d:'v',L:4,n:1},{k:'line',d:'d',L:3,t:3,n:1}]},
- {n:4,types:4,time:40,moves:30,pair:.25,goals:[{k:'full',n:1}]},
+ {n:4,types:4,time:40,moves:25,pair:.15,goals:[{k:'shape',s:'T',n:1},{k:'line',d:'h',L:3,n:1}]},
+ {n:4,types:4,time:40,moves:30,pair:.15,goals:[{k:'shape',s:'L',n:1},{k:'square',n:1}]},
+ {n:4,types:4,time:40,moves:35,pair:.15,goals:[{k:'line',d:'d',L:4,n:1},{k:'square',n:1}]},
+ {n:4,types:4,time:40,moves:35,pair:.15,goals:[{k:'line',d:'v',L:4,n:1},{k:'line',d:'d',L:3,t:3,n:1}]},
+ {n:4,types:4,time:40,moves:40,pair:.25,goals:[{k:'full',n:1}]},
  {n:4,types:4,time:40,moves:40,pair:.15,goals:[{k:'line',d:'h',L:4,n:1},{k:'line',d:'v',L:3,n:2}]},
- {n:4,types:4,time:40,moves:30,pair:.15,goals:[{k:'rainbow',n:3},{k:'line',d:'d',L:3,n:1}]},
- {n:4,types:4,time:40,moves:30,pair:.15,goals:[{k:'line',d:'h',L:4,n:1},{k:'line',d:'d',L:4,n:1}]},
+ {n:4,types:4,time:40,moves:40,pair:.15,goals:[{k:'line',d:'h',L:4,n:1},{k:'line',d:'d',L:4,n:1}]},
+ {n:4,types:4,time:40,moves:40,pair:.15,goals:[{k:'shape',s:'T',n:1},{k:'line',d:'v',L:4,n:1},{k:'square',n:1}]},
  // Fase 3: 5x5
- {n:5,types:5,time:50,moves:30,pair:.15,joker:.06,goals:[{k:'shape',s:'T',n:1},{k:'line',d:'d',L:4,n:1}]},
+ {n:5,types:5,time:50,moves:40,pair:.15,joker:.06,goals:[{k:'shape',s:'T',n:1},{k:'line',d:'d',L:4,n:1}]},
  {n:5,types:5,time:50,moves:40,pair:.15,joker:.06,goals:[{k:'shape',s:'T',n:2},{k:'square',n:1}]},
- {n:5,types:5,time:50,moves:30,pair:.15,joker:.06,goals:[{k:'line',d:'d',L:4,n:1},{k:'square',n:1}]},
+ {n:5,types:5,time:50,moves:40,pair:.15,joker:.06,goals:[{k:'line',d:'d',L:4,n:1},{k:'square',n:1}]},
  {n:5,types:4,time:50,moves:40,pair:.15,joker:.1,goals:[{k:'line',d:'h',L:5,n:1}]}, // líneas de 5: con 4 colores para que sean factibles
- {n:5,types:4,time:50,moves:30,pair:.15,joker:.1,goals:[{k:'line',d:'v',L:5,n:1}]},
+ {n:5,types:4,time:50,moves:35,pair:.15,joker:.1,goals:[{k:'line',d:'v',L:5,n:1}]},
  {n:5,types:5,time:50,moves:40,pair:.15,joker:.08,goals:[{k:'line',d:'h',L:4,n:1},{k:'line',d:'v',L:4,n:1}]},
- {n:5,types:4,time:50,moves:50,pair:.15,joker:.08,goals:[{k:'streak',n:2},{k:'shape',s:'L',n:1},{k:'line',d:'d',L:4,n:1}]},
- {n:5,types:4,time:50,moves:50,pair:.15,joker:.08,goals:[{k:'burst',n:7},{k:'line',d:'d',L:4,n:1}]},
+ {n:5,types:4,time:50,moves:55,pair:.15,joker:.08,goals:[{k:'streak',n:2},{k:'shape',s:'L',n:1},{k:'line',d:'d',L:4,n:1}]},
+ {n:5,types:4,time:50,moves:60,pair:.15,joker:.08,goals:[{k:'burst',n:7},{k:'line',d:'d',L:4,n:1}]},
  // Fase 4: 6x6
  {n:6,types:5,time:60,moves:40,pair:.18,joker:.08,bomb:.04,goals:[{k:'multi',n:1},{k:'line',d:'d',L:4,n:1}]},
- {n:6,types:4,time:60,moves:30,pair:.18,joker:.1,bomb:.03,goals:[{k:'line',d:'d',L:5,n:1}]},
- {n:6,types:4,time:60,moves:50,pair:.18,joker:.12,bomb:.03,goals:[{k:'line',d:'h',L:5,n:1}]},
- {n:6,types:5,time:60,moves:40,pair:.18,joker:.06,bomb:.04,goals:[{k:'shape',s:'T',n:1},{k:'shape',s:'L',n:1},{k:'line',d:'h',L:4,n:1}]},
- {n:6,types:5,time:60,moves:50,pair:.18,joker:.12,bomb:.04,goals:[{k:'rainbow',n:4},{k:'line',d:'d',L:4,n:1}]},
+ {n:6,types:4,time:60,moves:40,pair:.18,joker:.1,bomb:.03,goals:[{k:'line',d:'d',L:5,n:1}]},
+ {n:6,types:4,time:60,moves:65,pair:.18,joker:.12,bomb:.03,goals:[{k:'line',d:'h',L:5,n:1}]},
+ {n:6,types:5,time:60,moves:50,pair:.18,joker:.06,bomb:.04,goals:[{k:'shape',s:'T',n:1},{k:'shape',s:'L',n:1},{k:'line',d:'h',L:4,n:1}]},
+ {n:6,types:5,time:60,moves:65,pair:.18,joker:.12,bomb:.04,goals:[{k:'rainbow',n:4},{k:'line',d:'d',L:4,n:1}]},
  // Fase 5: los más difíciles, con 70 segundos
- {n:6,types:5,time:70,moves:60,pair:.18,joker:.12,bomb:.05,goals:[{k:'streak',n:3}]},
- {n:6,types:4,time:70,moves:50,pair:.18,joker:.1,bomb:.03,goals:[{k:'shape',s:'T3',n:1},{k:'line',d:'d',L:4,n:1}]},
- {n:6,types:4,time:70,moves:60,pair:.18,joker:.1,bomb:.03,goals:[{k:'line',d:'d',L:5,n:1},{k:'line',d:'h',L:4,n:1}]},
- {n:6,types:5,time:70,moves:60,pair:.18,joker:.06,bomb:.04,goals:[{k:'shape',s:'L',n:2},{k:'line',d:'h',L:4,n:1},{k:'line',d:'v',L:4,n:1}]},
- {n:6,types:5,time:70,moves:60,pair:.18,joker:.06,bomb:.04,goals:[{k:'burst',n:8},{k:'square',n:1},{k:'line',d:'d',L:4,n:1}]},
- {n:6,types:5,time:70,moves:80,pair:.3,joker:.04,goals:[{k:'full',n:1}]},
+ {n:6,types:5,time:70,moves:75,pair:.18,joker:.12,bomb:.05,goals:[{k:'streak',n:3}]},
+ {n:6,types:4,time:70,moves:60,pair:.18,joker:.1,bomb:.03,goals:[{k:'shape',s:'T3',n:1},{k:'line',d:'d',L:4,n:1}]},
+ {n:6,types:4,time:70,moves:65,pair:.18,joker:.1,bomb:.03,goals:[{k:'line',d:'d',L:5,n:1},{k:'line',d:'h',L:4,n:1}]},
+ {n:6,types:5,time:70,moves:75,pair:.18,joker:.06,bomb:.04,goals:[{k:'shape',s:'L',n:2},{k:'line',d:'h',L:4,n:1},{k:'line',d:'v',L:4,n:1}]},
+ {n:6,types:5,time:70,moves:75,pair:.18,joker:.06,bomb:.04,goals:[{k:'burst',n:8},{k:'square',n:1},{k:'line',d:'d',L:4,n:1}]},
+ {n:6,types:5,time:70,moves:90,pair:.3,joker:.04,goals:[{k:'full',n:1}]},
  // Nivel FINAL: las dos formas grandes; la ficha del cruce se mete en diagonal
- {n:6,types:4,time:70,moves:80,pair:.15,joker:.1,extra:true,goals:[{k:'shape',s:'T3',n:1},{k:'shape',s:'L3',n:1}]},
+ {n:6,types:4,time:70,moves:95,pair:.15,joker:.1,extra:true,goals:[{k:'shape',s:'T3',n:1},{k:'shape',s:'L3',n:1}]},
 ];
 let TID=1;
 // Tablero de PRACTICE: parte del objetivo ya colocada, más un par de fichas sueltas. La semilla decide todo.
@@ -257,7 +257,7 @@ return {rank:rank,practiceGame:practiceGame,practicePath:practicePath,allowed:al
 "use strict";
 {
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
-const GAME_NAME='Pushy',VERSION='v5.0-pi',PLATFORM=(()=>{try{const ua=navigator.userAgent||'';if(/Android|iPhone|iPad|iPod|Mobile/i.test(ua)||(navigator.maxTouchPoints>1&&/Mac/.test(ua))||(matchMedia('(pointer:coarse)').matches&&!matchMedia('(pointer:fine)').matches))return 'mobile'}catch(e){}return 'desktop'})(),MOBILE=PLATFORM==='mobile'; // una sola versión: detecta móvil o escritorio
+const GAME_NAME='Pushy',VERSION='v5.2-pi',PLATFORM=(()=>{try{const ua=navigator.userAgent||'';if(/Android|iPhone|iPad|iPod|Mobile/i.test(ua)||(navigator.maxTouchPoints>1&&/Mac/.test(ua))||(matchMedia('(pointer:coarse)').matches&&!matchMedia('(pointer:fine)').matches))return 'mobile'}catch(e){}return 'desktop'})(),MOBILE=PLATFORM==='mobile'; // una sola versión: detecta móvil o escritorio
 let LANG='en'; // solo inglés (decisión del CEO, 2026-12-20)
 const tr=(es,en)=>LANG==='en'?en:es;
 // voz elegida: 'm' chico (la de siempre) o 'f' chica
@@ -1016,6 +1016,8 @@ function render(dt){
   if(phase==='prac')drawPracHint();
   drawHUD(dt);
 }
+// ancho del panel: se estrecha si la pantalla es casi cuadrada, para tapar menos carriles
+const clockW=()=>Math.max(122,Math.min(146,(CW-SQ/U)/2-12));
 function drawHUD0(){
   const w=HUDW;
   // Panel de objetivos glassmorphism
@@ -1026,20 +1028,21 @@ function drawHUD0(){
   ctx.restore();
   ctx.fillStyle='#fff';ctx.font='800 15px system-ui';ctx.textAlign='left';ctx.fillText(tr('Nivel ','Level ')+(lvl+1)+'  ·  '+G.n+'x'+G.n,18,28);ctx.textAlign='right';ctx.fillStyle='#ffd23f';ctx.font='900 '+(15+scoreBump*6)+'px system-ui';ctx.fillText(fmt(score),w-4,28);ctx.textAlign='left';
   if(phase==='play'||phase==='end')drawGoals(false);
-  // Reloj glassmorphism
-  const sec=Math.ceil(timeLeft),urgent=sec<=10&&phase==='play';
+  // Panel de la esquina: tiempo y movimientos que quedan, con el mismo tamaño y su barra
+  const sec=Math.ceil(timeLeft),mvs=movesLeft(),pw=clockW(),x1=CW-18,bw=pw-28,x0=x1-bw,hot=phase==='play'&&(sec<=10||mvs<=FEW);
   ctx.save();
-  ctx.fillStyle='rgba(20,12,42,.72)';ctx.strokeStyle=urgent?'rgba(255,77,109,.55)':'rgba(255,255,255,.16)';ctx.lineWidth=1.5;
-  ctx.shadowColor=urgent?'rgba(255,40,70,.35)':'rgba(0,0,0,.45)';ctx.shadowBlur=18;
-  ctx.beginPath();ctx.roundRect(CW-154,8,146,108,16);ctx.fill();ctx.stroke();
+  ctx.fillStyle='rgba(20,12,42,.72)';ctx.strokeStyle=hot?'rgba(255,77,109,.55)':'rgba(255,255,255,.16)';ctx.lineWidth=1.5;
+  ctx.shadowColor=hot?'rgba(255,40,70,.35)':'rgba(0,0,0,.45)';ctx.shadowBlur=18;
+  ctx.beginPath();ctx.roundRect(CW-8-pw,8,pw,172,16);ctx.fill();ctx.stroke();
   ctx.restore();
-  ctx.textAlign='right';ctx.font='900 '+(urgent?38+6*Math.abs(Math.sin(tNow*9)):34)+'px system-ui';ctx.fillStyle=urgent?'#ff4d6d':'#fff';ctx.fillText(Math.floor(Math.max(0,sec)/60)+':'+String(Math.max(0,sec)%60).padStart(2,'0'),CW-18,44);
-  const fr=Math.max(0,timeLeft/G.lv.time);
-  ctx.fillStyle='rgba(255,255,255,.14)';ctx.beginPath();ctx.roundRect(CW-132,54,114,7,4);ctx.fill();
-  const tg=ctx.createLinearGradient(CW-132,0,CW-18,0);
-  if(urgent){tg.addColorStop(0,'#ff8a3d');tg.addColorStop(1,'#ff3355')}else{tg.addColorStop(0,'#7dffb0');tg.addColorStop(1,'#2ec4b6')}
-  ctx.fillStyle=tg;ctx.beginPath();ctx.roundRect(CW-132,54,114*fr,7,4);ctx.fill();
-  {const q=movesLeft(),low=q<=FEW&&phase==='play';ctx.fillStyle=low?'#ff4d6d':'#fff';ctx.font='900 '+(24+moveBump*5+(low?2*Math.abs(Math.sin(tNow*9)):0))+'px system-ui';ctx.fillText(q,CW-18,83);ctx.textAlign='left';ctx.fillStyle=low?'#ff4d6d':'rgba(255,255,255,.72)';ctx.font='800 15px system-ui';ctx.fillText(tr('Movim.','Moves'),CW-132,82);ctx.textAlign='right'}ctx.fillStyle='#ffd23f';ctx.fillText(tr('🎙 Repetir reto','🎙 Repeat goal'),CW-18,104);
+  const gauge=(y,label,txt,fr,low,bump)=>{ctx.textAlign='right';ctx.fillStyle='rgba(255,255,255,.8)';ctx.font='800 13px system-ui';ctx.fillText(label,x1,y);
+    ctx.font='900 '+(low?35+3*Math.abs(Math.sin(tNow*9)):34+bump*4)+'px system-ui';ctx.fillStyle=low?'#ff4d6d':'#fff';ctx.fillText(txt,x1,y+35);
+    ctx.fillStyle='rgba(255,255,255,.14)';ctx.beginPath();ctx.roundRect(x0,y+42,bw,7,4);ctx.fill();
+    const tg=ctx.createLinearGradient(x0,0,x1,0);if(low){tg.addColorStop(0,'#ff8a3d');tg.addColorStop(1,'#ff3355')}else{tg.addColorStop(0,'#7dffb0');tg.addColorStop(1,'#2ec4b6')}
+    if(fr>0){ctx.fillStyle=tg;ctx.beginPath();ctx.roundRect(x0,y+42,bw*Math.min(1,fr),7,4);ctx.fill()}};
+  gauge(26,tr('Tiempo','Time Left'),Math.floor(Math.max(0,sec)/60)+':'+String(Math.max(0,sec)%60).padStart(2,'0'),Math.max(0,timeLeft/G.lv.time),sec<=10&&phase==='play',0);
+  gauge(96,tr('Movimientos','Moves Left'),String(mvs),mvs/G.lv.moves,mvs<=FEW&&phase==='play',moveBump);
+  ctx.textAlign='right';ctx.fillStyle='#ffd23f';ctx.font='800 13px system-ui';ctx.fillText(tr('🎙 Repetir reto','🎙 Repeat goal'),x1,168);
   ctx.fillStyle='#fff';ctx.textAlign='left';ctx.globalAlpha=.68;ctx.font='600 14px system-ui';ctx.fillText(tr('⌂ Inicio','⌂ Home'),16,CH-16);ctx.textAlign='right';ctx.fillText((muted?'🔇 ':'🔊 ')+tr('Sonido','Sound'),CW-60,CH-16);ctx.globalAlpha=1;
 
   if(phase==='phase'){drawPhase()}
@@ -1323,7 +1326,7 @@ function laneAt(x,y){
   const hx=(x-padX)/U,hy=y/U,HW=(CW-2*padX)/U,HH=CH/U;
   if(hy>HH-44&&hx<140)return 'reset';
   if(hy>HH-44&&hx>HW-140)return 'mute';
-  if(hy<114&&hy>80&&hx>HW-150)return 'voice';
+  if(hy<180&&hy>152&&hx>HW-140)return 'voice';
   if(Math.hypot(x-cx,y-cy)<R)return null;
   let bst=null,bd=1e9;
   for(const sd of M.SIDES){if(!M.allowed(G,sd))continue;for(let i=0;i<G.lanes[sd].length;i++)for(let k=0;k<5;k++){const p=lanePos(sd,i,k);const d=Math.hypot(x-p[0],y-p[1])/p[2];if(d<bd){bd=d;bst={side:sd,r:i}}}}
